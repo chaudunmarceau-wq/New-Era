@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v134</div>
+      <div class="menu-foot">Prototype · v135</div>
     </div>
   </div>
 
@@ -9087,9 +9087,19 @@ const Budget = {
     return { traitement: t, taxes: x, flux: f };
   },
   // --- l'emprunt ---
-  PLAFOND_HAB: 1000, TAUX: 0.035, ANS: 20,
+  PLAFOND_ANS: 12, TAUX: 0.035, ANS: 20,
   dette(){ return (this.etat().emprunts || []).reduce((n, e) => n + Math.max(0, e.reste), 0); },
-  plafond(hab){ return Math.round((hab != null ? hab : game.population) * this.PLAFOND_HAB); },
+  // (v135) l'épargne brute : ce que la commune met de côté chaque jour avec son
+  // fonctionnement (recettes moins dépenses courantes, sans les remboursements)
+  epargneJour(){
+    const B = this.jour();
+    return B.recettes - B.lignes.filter(l => l.k !== 'dette').reduce((n, l) => n + l.montant, 0);
+  },
+  epargneAn(){ return this.epargneJour() * 365; },
+  // la banque de l'État prête tant que la dette se rembourse en 12 ans d'épargne brute au plus
+  plafond(){ return Math.max(0, Math.round(this.epargneAn() * this.PLAFOND_ANS)); },
+  // la capacité de désendettement : en combien d'années l'épargne rembourserait toute la dette
+  annees(){ const d = this.dette(), e = this.epargneAn(); return d <= 0 ? 0 : e > 0 ? d / e : Infinity; },
   peutEmprunter(m){ return this.dette() + m <= this.plafond(); },
   emprunter(m){
     const g = this.etat();
@@ -9518,7 +9528,7 @@ const Quartier = {
     const cout = M.coutMaison * n;
     if(!Budget.peutFinancer(cout)){
       Son.joue('refus');
-      UI.toast(`Il manque ${fmtMoneyShort(cout - game.money)}, et la banque de l'État ne prête plus : la dette est au plafond.`);
+      UI.toast(`Il manque ${fmtMoneyShort(cout - game.money)}, et la banque de l'État ne prête pas davantage : ${Budget.epargneJour() <= 0 ? "la commune ne met rien de côté. Il faut d'abord économiser." : `au plus 12 ans d'épargne, soit ${fmtMoneyShort(Budget.plafond())} de dette.`}`);
       return;
     }
     const P = this.plan(mode, n);
@@ -9621,7 +9631,9 @@ const Mesures = {
   emprunt(montant){
     if(!Budget.peutEmprunter(montant)){
       if(typeof Son !== 'undefined') Son.joue('refus');
-      UI.toast(`🏦 La banque de l'État refuse : la commune doit déjà ${fmtMoneyShort(Budget.dette())}, et le plafond est de ${fmtMoneyShort(Budget.plafond())} pour ${game.population.toLocaleString('fr-FR')} habitants.`);
+      UI.toast(Budget.epargneJour() <= 0
+        ? `🏦 La banque de l'État refuse : la commune ne met rien de côté chaque jour. Il faut d'abord économiser.`
+        : `🏦 La banque de l'État refuse : la commune doit déjà ${fmtMoneyShort(Budget.dette())}, et elle ne prête pas au-delà de 12 ans d'épargne (${fmtMoneyShort(Budget.plafond())}).`);
       return;
     }
     Budget.emprunter(montant);
@@ -9640,7 +9652,7 @@ const Mesures = {
     }
     if(!Budget.peutFinancer(m.cout)){
       if(typeof Son !== 'undefined') Son.joue('refus');
-      UI.toast(`Il manque ${fmtMoneyShort(m.cout - game.money)}, et la banque de l'État ne prête plus : la dette est au plafond.`);
+      UI.toast(`Il manque ${fmtMoneyShort(m.cout - game.money)}, et la banque de l'État ne prête pas davantage : ${Budget.epargneJour() <= 0 ? "la commune ne met rien de côté. Il faut d'abord économiser." : `au plus 12 ans d'épargne, soit ${fmtMoneyShort(Budget.plafond())} de dette.`}`);
       return;
     }
     const fin = Budget.financer(m.cout);
@@ -9719,7 +9731,10 @@ const Mesures = {
     let bio = 3; try{ bio = Bio.note(); }catch(e){}
     const sat = Math.round(g.satisf || 42);
     const L = [
-      { t: '💶 Finances', v: fmtMoneyShort(game.money), i: `solde du jour : ${B.solde >= 0 ? '+' : '−'}${eur(Math.abs(B.solde))}${Budget.dette() > 0 ? ' · dette ' + fmtMoneyShort(Budget.dette()) : ' · aucune dette'}`, c: B.solde < 0 ? 'mal' : B.solde > 0 ? 'bien' : 'bof' },
+      (() => { const an = Budget.annees(), d = Budget.dette();
+        const txt = d <= 0 ? 'aucune dette' : an === Infinity ? `dette ${fmtMoneyShort(d)}, rien de côté pour la rembourser` : `dette ${fmtMoneyShort(d)} = ${an.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ans d'épargne`;
+        return { t: '💶 Finances', v: fmtMoneyShort(game.money), i: `solde du jour : ${B.solde >= 0 ? '+' : '−'}${eur(Math.abs(B.solde))} · ${txt}`,
+          c: an > 12 || B.solde < 0 ? 'mal' : an > 8 ? 'bof' : 'bien', j: d > 0 ? Math.max(3, 100 - an / 12 * 100) : null }; })(),
       { t: '🙂 Satisfaction', v: sat + ' %', i: sat < 40 ? 'les habitants râlent' : sat < 60 ? 'les habitants attendent du changement' : 'les habitants sont contents', c: sat < 40 ? 'mal' : sat < 60 ? 'bof' : 'bien', j: sat },
       { t: '👥 Habitants', v: B.hab.toLocaleString('fr-FR'), i: Quartier.enCours() ? Quartier.enCours().maisons + ' maisons prévues demain' : 'population stable', c: 'bof' },
       { t: '♻️ Déchets', v: Math.round(enf * 100) + ' % enfouis', i: "l'État exige 10 % au plus", c: enf > 0.5 ? 'mal' : enf > 0.1 ? 'bof' : 'bien', j: Math.round((1 - enf) * 100) },
@@ -9755,7 +9770,7 @@ const Mesures = {
     if(m.emprunt){
       const d = Budget.dette(), pl = Budget.plafond();
       const bts = [50000, 100000, 200000].map(v => `<div class="go${Budget.peutEmprunter(v) ? '' : ' off'}" data-emprunt="${v}">${fmtMoneyShort(v)}</div>`).join('');
-      return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e" style="color:${d >= pl ? '#C2453F' : '#46566A'}">Reste à rembourser : ${fmtMoneyShort(d)} sur ${fmtMoneyShort(pl)} possibles (1 000 € par habitant, intérêts compris)</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">${bts}</div></div>`;
+      return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e" style="color:${d >= pl ? '#C2453F' : '#46566A'}">Reste à rembourser : ${fmtMoneyShort(d)} sur ${fmtMoneyShort(pl)} possibles. La banque prête jusqu'à 12 ans d'épargne : la commune met de côté ${fmtMoneyShort(Math.max(0, Budget.epargneAn()))} par an${Budget.epargneJour() <= 0 ? ', donc rien pour l\'instant' : ''}.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">${bts}</div></div>`;
     }
     if(m.subv){
       const S = Subvention.etat(), E = Subvention.eligibles(), tot = E.reduce((n, x) => n + x.montant, 0);
