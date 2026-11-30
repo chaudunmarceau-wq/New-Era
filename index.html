@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v142</div>
+      <div class="menu-foot">Prototype · v143</div>
     </div>
   </div>
 
@@ -9442,6 +9442,41 @@ const Subvention = {
       out.push([o.org, m.nom, montant]);
     });
     return out;
+  }
+};
+
+
+// ------------------------------------------------------- Écran calme (v143) --
+// Au bout de quelques secondes sans toucher l'écran, l'interface s'efface :
+// il ne reste que la ville. Le moindre toucher la fait revenir.
+const Calme = {
+  DELAI: 6000, t: null,
+  init(){
+    const st = document.createElement('style');
+    st.textContent = `
+#hud-top,#courrier-fab,#adjoint-fab,#menu-fab,#build-fab{transition:opacity .7s ease}
+#screen-game.ne-calme #hud-top,#screen-game.ne-calme #courrier-fab,#screen-game.ne-calme #adjoint-fab,
+#screen-game.ne-calme #menu-fab,#screen-game.ne-calme #build-fab{opacity:0;pointer-events:none}`;
+    document.head.appendChild(st);
+    const sg = document.getElementById('screen-game');
+    if(!sg) return;
+    ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(ev => window.addEventListener(ev, () => this.reveil(), { passive: true, capture: true }));
+    this.reveil();
+  },
+  reveil(){
+    const sg = document.getElementById('screen-game');
+    if(!sg) return;
+    sg.classList.remove('ne-calme');
+    clearTimeout(this.t);
+    this.t = setTimeout(() => this.endormir(), this.DELAI);
+  },
+  endormir(){
+    const sg = document.getElementById('screen-game');
+    if(!sg || !game) return;
+    // pas pendant qu'un panneau, une lettre ou l'adjoint parle
+    const ouvert = document.querySelector('#mesures.show, #menu-sheet.show, #cell-menu.show, .lettre.show, #lettre.show, .modal.show, #placement-bar.show');
+    if(ouvert || (typeof Mesures !== 'undefined' && Mesures.ouvert())){ this.reveil(); return; }
+    sg.classList.add('ne-calme');
   }
 };
 
@@ -29687,6 +29722,7 @@ document.getElementById('btn-start-city').addEventListener('click', () => {
 document.getElementById('tuto-fold').addEventListener('click', () => Tuto.basculer());
 document.getElementById('tuto-pill').addEventListener('click', () => Tuto.basculer());
 document.getElementById('build-fab').addEventListener('click', () => { if(game && game.mesures) Mesures.ouvrir(); else UI.openBuildSheet(); });
+Calme.init();
 document.getElementById('sheet-back').addEventListener('click', () => {
   if(buildPath.length > 1){ buildPath.pop(); UI.buildBuildMenu(); }
 });
