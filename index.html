@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v144</div>
+      <div class="menu-foot">Prototype · v145</div>
     </div>
   </div>
 
@@ -9672,6 +9672,7 @@ const Mesures = {
   DOMAINES: {
     eau:      ['💧', "Gestion de l'eau"],
     dechets:  ['♻️', 'Gestion des déchets'],
+    air:      ['🌫️', "Pollution de l'air"],
     env:      ['🌳', 'Environnement'],
     bonheur:  ['😊', 'Bonheur'],
     deco:     ['🌷', 'Décoration'],
@@ -9996,7 +9997,7 @@ const Mesures = {
     return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e">${effet.join(' · ')}</div>${bout}</div>`;
   },
   // (v136) l'accueil : les chiffres clés et les bulles ; puis la page d'une bulle
-  IND: { eau: 'Eau', dechets: 'Déchets', env: 'Environnement', bonheur: 'Satisfaction', impots: 'Finances' },
+  IND: { eau: 'Eau', dechets: 'Déchets', air: 'Pollution', env: 'Environnement', bonheur: 'Satisfaction', impots: 'Finances' },
   rendre(){
     const c = document.getElementById('mz-corps');
     if(!c || !game) return;
@@ -10008,14 +10009,14 @@ const Mesures = {
     if(!this.vue || !this.DOMAINES[this.vue]){
       this.vue = null;
       if(T) T.textContent = '🏛️ Gestion de la ville';
-      h = `<div class="mz-ind">${this.indHTML(L.filter(x => /Finances|Satisfaction|Habitants|Pollution/.test(x.t)))}</div><div class="mz-bulles">`;
+      h = `<div class="mz-ind">${this.indHTML(L.filter(x => /Finances|Satisfaction|Habitants/.test(x.t)))}</div><div class="mz-bulles">`;
       Object.entries(this.DOMAINES).forEach(([k, [ico, nom]]) => {
         const M = this.LISTE.filter(m => m.dom === k);
         const n = M.filter(m => this.votee(m.id) && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe).length;
         const i = this.IND[k] ? ind(this.IND[k])[0] : null;
         h += `<div class="bulle" data-vue="${k}"><div class="bi">${ico}</div><div class="bn">${nom}</div>
           ${i ? `<div class="bs" style="color:${col[i.c]}">${i.v}</div>` : ''}
-          <div class="bc">${!M.length ? 'bientôt' : n ? `${n} mesure${n > 1 ? 's' : ''} décidée${n > 1 ? 's' : ''}` : 'rien de décidé'}</div></div>`;
+          <div class="bc">${k === 'air' && i ? i.i : !M.length ? 'bientôt' : n ? `${n} mesure${n > 1 ? 's' : ''} décidée${n > 1 ? 's' : ''}` : 'rien de décidé'}</div></div>`;
       });
       h += '</div>';
     } else {
@@ -10027,13 +10028,12 @@ const Mesures = {
       const autres = M.filter(m => m.emprunt || m.subv || m.taxe || m.prixTaxe);
       const I = this.IND[this.vue] ? ind(this.IND[this.vue]) : [];
       if(this.vue === 'env') I.push(...ind('Risques'));
-      if(this.vue === 'dechets') I.push(...ind('Pollution'));
       h = `<div class="mz-retour" data-vue="">‹ Gestion de la ville</div>`;
       if(I.length) h += `<div class="mz-ind" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${this.indHTML(I)}</div>`;
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
       if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe chaque jour dans le budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
       if(bats.length) h += `<h3>Les constructions</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Payées au lancement (avec la caisse, ou la banque de l'État) : chantier le lendemain, en service le surlendemain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
-      if(!M.length) h += `<p style="margin-top:14px;font-size:14px;color:#6A7888;font-weight:800;text-align:center">Rien pour l'instant.</p>`;
+      if(!M.length && this.vue !== 'air') h += `<p style="margin-top:14px;font-size:14px;color:#6A7888;font-weight:800;text-align:center">Rien pour l'instant.</p>`;
     }
     c.innerHTML = h;
   }
