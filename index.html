@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v137</div>
+      <div class="menu-foot">Prototype · v138</div>
     </div>
   </div>
 
@@ -9010,7 +9010,9 @@ function adoptGame(data, slot){
 // côté (seule recette), les dépenses de l'autre. Tout se compte par habitant
 // et par jour ; au départ, les deux s'équilibrent exactement.
 const Budget = {
-  TAXE: 2.5,
+  TAXE: 1.4,              // (v138) taxe foncière, €/habitant/jour
+  PRIX_EAU: 2.67,         // prix de l'eau facturé aux habitants, €/m³
+  TEOM: 0.70,             // taxe d'enlèvement des ordures ménagères, €/habitant/jour
   POSTES: [
     { k: 'admin',     nom: "Administratif (mairie, école)",          v: 1.0 },
     { k: 'eau',       nom: "Eau potable : redevance à l'intercommunalité", v: 0.4 },
@@ -9128,7 +9130,18 @@ const Budget = {
     (g.emprunts || []).forEach(e => { e.reste = Math.max(0, e.reste - Math.min(e.jour, e.reste)); });
     g.emprunts = (g.emprunts || []).filter(e => e.reste > 0);
   },
+  // (v138) l'eau : on paie toute l'eau qui entre dans le réseau, y compris celle qui fuit
+  EAU: { conso: 0.15, rend0: 0.70, rendMax: 0.92, prix: 1.85 },   // m³/habitant/jour, rendement de départ, €/m³ acheté
+  eau(extra){
+    const A = this.actives(extra), E = this.EAU;
+    const rend = Math.min(E.rendMax, E.rend0 + A.reduce((n, m) => n + (m.rend || 0), 0));
+    const conso = E.conso * Math.max(0.5, 1 + A.reduce((n, m) => n + (m.conso || 0), 0));
+    const regie = A.find(m => m.prix);
+    const prix = regie ? regie.prix : E.prix;
+    return { rend, conso, prix, regie: !!regie, coutHab: conso * prix / rend, fuite: 1 - rend };
+  },
   coef(k, extra){
+    if(k === 'eau'){ let v = this.eau(extra).coutHab; this.actives(extra).forEach(m => { if(m.effet && m.effet.eau) v += m.effet.eau; }); return Math.max(0, v); }
     const P = this.POSTES.find(x => x.k === k);
     let v = P ? P.v : 0;
     if(k === 'traitement' || k === 'taxes') v = this.coutDechets(extra)[k];
@@ -9137,13 +9150,19 @@ const Budget = {
   },
   jour(hab, extra){
     if(hab == null) hab = game.population != null ? game.population : Housing.target();
-    const recettes = Math.round(hab * this.TAXE * ((this.etat().taxe) || 1));
-    const regie = typeof Mesures !== 'undefined' && (Mesures.prise('regie') || extra === 'regie');
+    const W = this.eau(extra);
+    const recL = [
+      { k: 'tf', nom: 'Taxe foncière', montant: Math.round(hab * this.TAXE * ((this.etat().taxe) || 1)) },
+      { k: 'eau', nom: "Eau payée par les habitants (" + Math.round(W.conso * hab) + " m³)", montant: Math.round(hab * W.conso * this.PRIX_EAU) },
+      { k: 'teom', nom: "Taxe d'enlèvement des ordures", montant: Math.round(hab * this.TEOM) }
+    ];
+    const recettes = recL.reduce((n, r) => n + r.montant, 0);
+    const regie = typeof Mesures !== 'undefined' && this.eau(extra).regie;
     const lignes = this.POSTES.map(p => ({ k: p.k, nom: p.k === 'eau' && regie ? "Eau potable : notre régie (production, réseau)" : p.nom, montant: Math.round(hab * this.coef(p.k, extra)) }));
     const remb = this.remboursement();
     if(remb > 0) lignes.push({ k: 'dette', nom: 'Remboursement des emprunts', montant: remb });
     const depenses = lignes.reduce((n, l) => n + l.montant, 0);
-    return { hab, recettes, lignes, depenses, solde: recettes - depenses };
+    return { hab, recettes, recL, lignes, depenses, solde: recettes - depenses };
   }
 };
 
@@ -9595,7 +9614,6 @@ const Mesures = {
     dechets:  ['♻️', 'Gestion des déchets'],
     env:      ['🌳', 'Environnement'],
     bonheur:  ['😊', 'Bonheur'],
-    impots:   ['💶', 'Impôts et finances'],
     deco:     ['🌷', 'Décoration'],
     securite: ['🛡️', 'Sécurité']
   },
@@ -9604,10 +9622,31 @@ const Mesures = {
   // bat   : une construction ou des travaux ; payée au vote (caisse ou banque de l'État),
   //         chantier le lendemain, en service le surlendemain.
   LISTE: [
-    // --- l'eau
+    // --- l'eau : au départ, un réseau de 50 ans qui fuit (rendement 70 %)
+    { id: 'fuites', dom: 'eau', ico: '🎧', nom: 'Chercher les fuites',
+      txt: "Une équipe écoute le réseau la nuit, quand tout est calme, et répare les fuites qu'elle trouve. Sur un vieux réseau, c'est ce qui rapporte le plus vite.",
+      rend: 0.06, effet: { admin: 0.012 }, satisf: 0 },
+    { id: 'kits', dom: 'eau', ico: '🚿', nom: 'Des kits pour économiser l’eau',
+      txt: "La mairie distribue des mousseurs pour les robinets et des pommeaux de douche économes. Chaque foyer consomme un peu moins.",
+      conso: -0.05, effet: { admin: 0.003 }, satisf: 1 },
+    { id: 'pression', dom: 'eau', bat: true, ico: '🎛️', nom: 'Réguler la pression',
+      txt: "Des régulateurs baissent la pression la nuit, quand personne ne consomme : les vieilles conduites fuient moins et cassent moins.",
+      cout: 25000, rend: 0.04, satisf: 0 },
+    { id: 'secto', dom: 'eau', bat: true, ico: '📟', nom: 'Sectoriser le réseau',
+      txt: "Des compteurs sur les grandes conduites découpent le réseau en secteurs : on voit tout de suite où l'eau se perd.",
+      cout: 40000, rend: 0.04, effet: { admin: 0.002 }, satisf: 0 },
+    { id: 'telereleve', dom: 'eau', bat: true, ico: '📡', nom: 'Des compteurs à télérelève',
+      txt: "Chaque compteur envoie sa mesure tout seul. Une fuite chez un habitant se voit en quelques jours au lieu d'un an, et la facture est juste.",
+      cout: 90000, conso: -0.04, rend: 0.02, effet: { admin: 0.004 }, satisf: 1 },
+    { id: 'reseau1', dom: 'eau', bat: true, ico: '🚧', nom: 'Changer les conduites du vieux bourg',
+      txt: "Les plus vieilles canalisations, sous le centre : on ouvre les rues, on pose des conduites neuves. Cher, mais pour 60 ans, et finies les casses.",
+      cout: 240000, rend: 0.06, effet: { entretien: -0.01 }, satisf: -1 },
+    { id: 'reseau2', dom: 'eau', bat: true, ico: '🚧', nom: 'Changer les conduites des quartiers', requiert: 'reseau1',
+      txt: "La deuxième tranche : les conduites des quartiers autour du centre. Après ça, le réseau est presque neuf.",
+      cout: 200000, rend: 0.06, effet: { entretien: -0.01 }, satisf: -1 },
     { id: 'regie', dom: 'eau', bat: true, ico: '🚰', nom: "Créer notre régie de l'eau",
-      txt: "La commune produit et distribue elle-même son eau : un château d'eau, une station d'épuration, une équipe. Gros investissement, mais l'eau revient bien moins cher que la redevance à l'intercommunalité.",
-      cout: 600000, effet: { eau: -0.18, admin: 0.03 }, satisf: 2 },
+      txt: "La commune produit et distribue elle-même son eau : un château d'eau, une station d'épuration, une équipe. Gros investissement, mais produire son eau coûte bien moins cher que l'acheter à l'intercommunalité.",
+      cout: 600000, prix: 1.0, effet: { admin: 0.03 }, satisf: 2 },
     // --- les déchets
     { id: 'tri', dom: 'dechets', ico: '♻️', nom: 'Tri sélectif',
       txt: "Des bacs jaunes et des colonnes à verre dans toutes les rues. Les recyclables partent au centre de tri de l'intercommunalité : pas de taxe d'enfouissement, mais le tri a un coût.",
@@ -9632,16 +9671,7 @@ const Mesures = {
       reduit: { tout: 0.15 }, mieux: { rec: 0.15, ali: 0.1, org: 0.1 }, effet: { admin: 0.015 }, satisf: -6 },
     { id: 'ressourcerie', dom: 'dechets', bat: true, ico: '🔧', nom: 'Une ressourcerie',
       txt: "Un atelier où l'on répare et revend ce qui serait parti à la poubelle : meubles, vélos, petit électroménager.",
-      cout: 25000, reduit: { res: 0.03 }, effet: { admin: 0.02 }, satisf: 3 },
-    // --- les impôts et les finances
-    { id: 'taxe', dom: 'impots', taxe: true, ico: '🧾', nom: 'Le taux de la taxe foncière',
-      txt: "La seule recette de la commune. La monter rapporte, mais les habitants le sentent ; la baisser fait plaisir, mais il faut pouvoir payer. Le nouveau taux s'applique le lendemain." },
-    { id: 'emprunt', dom: 'impots', ico: '🏦', nom: "Emprunter à la banque de l'État", emprunt: true,
-      txt: "Quand la caisse ne suffit pas, la banque de l'État prête à la commune : elle avance ce qui manque dès qu'on lance une construction. On peut aussi emprunter d'avance. On rembourse chaque jour, pendant 20 ans, à 3,5 % par an." },
-    { id: 'subvention', dom: 'impots', ico: '📨', nom: 'Demander une subvention', subv: true,
-      txt: "On envoie un dossier pour les constructions déjà lancées : l'agence de l'eau aide l'eau, le département l'environnement, la région l'énergie, l'État les déchets. La réponse arrive le lendemain matin." },
-    { id: 'quartier', dom: 'impots', ico: '🏘️', nom: 'Agrandir la ville', quartier: true,
-      txt: "Des maisons de plus, tout autour de la ville : de nouveaux habitants, donc plus de taxe foncière. Chantier demain, livraison le surlendemain. Elle grandit toujours par l'extérieur, en prolongeant ses rues." }
+      cout: 25000, reduit: { res: 0.03 }, effet: { admin: 0.02 }, satisf: 3 }
   ],
   // une mesure est en vigueur à partir de son jour d'entrée (le lendemain, ou le surlendemain pour une construction)
   REF: 0,
@@ -9811,9 +9841,10 @@ const Mesures = {
       { t: '🙂 Satisfaction', v: sat + ' %', i: sat < 40 ? 'les habitants râlent' : sat < 60 ? 'les habitants attendent du changement' : 'les habitants sont contents', c: sat < 40 ? 'mal' : sat < 60 ? 'bof' : 'bien', j: sat },
       { t: '👥 Habitants', v: B.hab.toLocaleString('fr-FR'), i: Quartier.enCours() ? Quartier.enCours().maisons + ' maisons prévues demain' : 'population stable', c: 'bof' },
       { t: '♻️ Déchets', v: Math.round(enf * 100) + ' % enfouis', i: "l'État exige 10 % au plus", c: enf > 0.5 ? 'mal' : enf > 0.1 ? 'bof' : 'bien', j: Math.round((1 - enf) * 100) },
-      Mesures.prise('regie')
-        ? { t: '💧 Eau potable', v: 'Notre régie', i: `on la produit nous-mêmes : ${eur(B.lignes.find(l => l.k === 'eau').montant)} par jour`, c: 'bien' }
-        : { t: '💧 Eau potable', v: "Intercommunalité", i: `on l'achète : ${eur(B.lignes.find(l => l.k === 'eau').montant)} par jour`, c: 'bof' },
+      (() => { const W = Budget.eau(), r = Math.round(W.rend * 100);
+        return { t: '💧 Eau potable', v: `Rendement ${r} %`,
+          i: `${r < 80 ? 'un réseau de 50 ans : ' : ''}${100 - r} % de l'eau se perd en fuites · ${W.regie ? 'produite par notre régie' : "achetée à l'intercommunalité"} ${eur(B.lignes.find(l => l.k === 'eau').montant)}, payée par les habitants ${eur(B.recL.find(x => x.k === 'eau').montant)} par jour`,
+          c: r < 78 ? 'mal' : r < 86 ? 'bof' : 'bien', j: (W.rend - 0.5) / 0.45 * 100 }; })(),
       { t: '🌳 Environnement', v: (Bio.LIBELLES && Bio.LIBELLES[bio - 1]) || '—', i: Mesures.prise('arbres') ? 'des arbres dans les rues, sur la place, à l\'école' : "presque pas d'arbres, des champs tout autour", c: bio >= 5 ? 'mal' : bio >= 3 ? 'bof' : 'bien' },
       { t: '🌊 Risques', v: 'Non protégée', i: 'rien contre les crues ni la sécheresse', c: 'mal' }
     ];
@@ -9869,6 +9900,8 @@ const Mesures = {
     const g = this.gain(m), pris = this.prise(m.id);
     const effet = [];
     if(m.capte || m.reduit || m.bascule){ const avant = Budget.enfouis(), apres = Budget.enfouis(m.id); if(!pris && avant - apres > 0.001) effet.push(`−${Math.round((avant - apres) * 100)} points de déchets enfouis`); }
+    if(m.rend && !pris){ const a = Budget.eau(), b = Budget.eau(m.id); if(b.rend > a.rend) effet.push(`rendement ${Math.round(a.rend * 100)} → ${Math.round(b.rend * 100)} %`); }
+    if(m.conso && !pris) effet.push(`−${Math.round(-m.conso * 100)} % d'eau consommée`);
     if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
     if(!pris && Math.abs(g) >= 1) effet.push(`${g >= 0 ? '+' : '−'}${eur(Math.abs(g))} par jour`);
     if(m.satisf) effet.push(`+${m.satisf} % de satisfaction`);
@@ -9913,7 +9946,7 @@ const Mesures = {
       const I = this.IND[this.vue] ? ind(this.IND[this.vue]) : [];
       if(this.vue === 'env') I.push(...ind('Risques'));
       h = `<div class="mz-retour" data-vue="">‹ Gestion de la ville</div>`;
-      if(I.length) h += `<div class="mz-ind">${this.indHTML(I)}</div>`;
+      if(I.length) h += `<div class="mz-ind" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${this.indHTML(I)}</div>`;
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
       if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe chaque jour dans le budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
       if(bats.length) h += `<h3>Les constructions</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Payées au lancement (avec la caisse, ou la banque de l'État) : chantier le lendemain, en service le surlendemain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
@@ -11039,7 +11072,7 @@ const Jour = {
       const livre = Quartier.livrer(M);
       if(livre.length){ Power.invalidate(); Housing.invalidate(); if(memo) memo.hab = null; }
       livre.forEach(q => { if(q.recette) game.money += q.recette; });
-      Courrier.poster({ genre: 'budget', t: M, hab, recettes: B.recettes, lignes: B.lignes.map(l => [l.nom, l.montant]),
+      Courrier.poster({ genre: 'budget', t: M, hab, recettes: B.recettes, recL: (B.recL || []).map(r => [r.nom, r.montant]), lignes: B.lignes.map(l => [l.nom, l.montant]),
                         solde: B.solde, tresor: game.money, enfouis: Budget.enfouis(), montant: 0, reste: 0,
                         quartiers: livre.map(q => [q.nom, q.mode, q.recette || 0, q.maisons]), subv, vigueur });
       game.gestion.tonnes = Math.round(Budget.flux().total * hab) / 1000;
@@ -14752,7 +14785,7 @@ const Courrier = {
       const sg = n => (n >= 0 ? '+' : '−') + eur(Math.abs(n));
       const lignes = (l.lignes || []).map(x => `<tr><td>${esc(x[0])}</td><td>−${eur(x[1])}</td></tr>`).join('');
       return `<p>${Maire.titre()},</p><p>Voici les comptes de la commune pour le <b>${veille}</b>.</p>
-        <table class="lettre-budget"><tr class="rec"><td>Taxe foncière · ${pl(l.hab, 'habitant')}</td><td>+${eur(l.recettes)}</td></tr>${lignes}
+        <table class="lettre-budget">${l.recL && l.recL.length ? l.recL.map(r => `<tr class="rec"><td>${esc(r[0])}</td><td>+${eur(r[1])}</td></tr>`).join('') : `<tr class="rec"><td>Taxe foncière · ${pl(l.hab, 'habitant')}</td><td>+${eur(l.recettes)}</td></tr>`}${lignes}
         <tr class="tot"><td>Solde de la journée</td><td>${sg(l.solde)}</td></tr></table>
         <p>${l.solde > 0 ? 'Un bénéfice : il est versé à la trésorerie.' : l.solde < 0 ? 'Un déficit : il a été pris sur la trésorerie.' : 'Les comptes sont à l’équilibre : rien de gagné, rien de perdu.'} Trésorerie : <b>${eur(l.tresor)}</b>.</p>
         ${(l.vigueur || []).length ? `<p>Ce matin :</p><ul class="lettre-nuit">${l.vigueur.map(x => `<li><span>✅</span><div><b>${esc(x[0])}</b> : ${esc(x[1])}</div></li>`).join('')}</ul>` : ''}
