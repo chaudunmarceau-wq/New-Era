@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v135</div>
+      <div class="menu-foot">Prototype · v136</div>
     </div>
   </div>
 
@@ -9027,7 +9027,7 @@ const Budget = {
   },
   actives(extra){
     const g = this.etat();
-    return Mesures.LISTE.filter(m => g.mesures[m.id] || m.id === extra);
+    return Mesures.LISTE.filter(m => Mesures.prise(m.id) || m.id === extra);
   },
   // (v131) la poubelle en cinq parts (campagne nationale MODECOM de l'ADEME, arrondie)
   KG_HAB_JOUR: 0.67,
@@ -9137,7 +9137,7 @@ const Budget = {
   },
   jour(hab, extra){
     if(hab == null) hab = game.population != null ? game.population : Housing.target();
-    const recettes = Math.round(hab * this.TAXE);
+    const recettes = Math.round(hab * this.TAXE * ((this.etat().taxe) || 1));
     const regie = typeof Mesures !== 'undefined' && (Mesures.prise('regie') || extra === 'regie');
     const lignes = this.POSTES.map(p => ({ k: p.k, nom: p.k === 'eau' && regie ? "Eau potable : notre régie (production, réseau)" : p.nom, montant: Math.round(hab * this.coef(p.k, extra)) }));
     const remb = this.remboursement();
@@ -9263,6 +9263,11 @@ const Services = {
     }
     return best;
   },
+  // une construction votée : posée en chantier pour demain, en service après-demain
+  chantier(id){
+    const r = Budget.etat().mesures[id];
+    return r && r.chantier ? { constructionEnd: r.debut, debutChantier: r.chantier, duree: JOUR_MS, service: id } : {};
+  },
   poser(type, n, dmin, dmax, extra){
     const face = defOf({ type }).kind !== 'ne_deco';
     const p = this.chercher(n, dmin, dmax, face) || (face ? null : null);
@@ -9312,7 +9317,7 @@ const Services = {
     // le bourg a sa caserne et sa gendarmerie (posées une seule fois)
     if(!S.caserne){ S.caserne = 1; if(!this.a('caserne') && this.poser('caserne', 2, 6, 16)) fait = true; }
     if(!S.gendarmerie){ S.gendarmerie = 1; if(!this.a('commissariat') && this.poser('commissariat', 2, 4, 14)) fait = true; }
-    if(Mesures.prise('ressourcerie') && !S.ressourcerie){ S.ressourcerie = 1; if(!this.a('ressourcerie') && this.poser('ressourcerie', 1, 2, 12)) fait = true; }
+    if(Mesures.votee('ressourcerie') && !S.ressourcerie){ S.ressourcerie = 1; if(!this.a('ressourcerie') && this.poser('ressourcerie', 1, 2, 12, this.chantier('ressourcerie'))) fait = true; }
     if(Mesures.prise('tri') && !S.pav){
       S.pav = 1;
       [[2, 6], [6, 11], [10, 16]].forEach(([a, b]) => { if(this.poser('pav', 1, a, b)) fait = true; });
@@ -9320,10 +9325,10 @@ const Services = {
     // (v134) planter des arbres : dans les rues, sur la place, autour de l'école
     if(Mesures.prise('arbres') && !S.arbres){ S.arbres = 1; if(this.planter(50)) fait = true; }
     // (v134) la régie de l'eau : notre château d'eau et notre station d'épuration
-    if(Mesures.prise('regie') && !S.regie){
+    if(Mesures.votee('regie') && !S.regie){
       S.regie = 1;
-      if(this.poser('chateau', 1, 7, 18)) fait = true;
-      if(this.poser('station_epuration', 2, 11, 24)) fait = true;
+      if(this.poser('chateau', 1, 7, 18, this.chantier('regie'))) fait = true;
+      if(this.poser('station_epuration', 2, 11, 24, this.chantier('regie'))) fait = true;
     }
     if(fait){ try{ World.build(game.seed, game.buildings, game.cleared, game.planted); }catch(e){} Power.invalidate(); SaveSystem.saveCurrent(); }
   },
@@ -9407,7 +9412,7 @@ const Subvention = {
 // jardins, des arbres, quelques logements pour les jeunes).
 const Quartier = {
   NOMS: ['les Tilleuls', 'le Moulin', 'les Prés', 'la Croix', 'les Vergers', 'le Ried', 'les Saules', 'la Fontaine', 'les Lilas', 'le Château', 'les Peupliers', 'la Gare'],
-  JOURS: 1,
+  JOURS: 2,
   TAILLES: [10, 25, 50],
   MODES: {
     promoteur: { nom: 'Par un promoteur', coutMaison: 0, pas: 3, jardin: 0, recetteMaison: 1500, satisf: -2 },
@@ -9539,8 +9544,9 @@ const Quartier = {
     const fin = Jour.minuitApres(Date.now()) + (this.JOURS - 1) * JOUR_MS;
     const nom = this.NOMS[this.liste().length % this.NOMS.length];
     const cases = [];
-    P.routes.forEach(([u, v]) => { game.buildings.push({ id: game.nextId++, type: 'road', u, v, constructionEnd: fin, quartier: nom }); cases.push(u + ',' + v); });
-    P.maisons.forEach(m => { game.buildings.push({ id: game.nextId++, type: m.t, u: m.u, v: m.v, r: m.r, constructionEnd: fin, quartier: nom }); cases.push(m.u + ',' + m.v); });
+    const dc = Jour.minuitApres(Date.now());
+    P.routes.forEach(([u, v]) => { game.buildings.push({ id: game.nextId++, type: 'road', u, v, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(u + ',' + v); });
+    P.maisons.forEach(m => { game.buildings.push({ id: game.nextId++, type: m.t, u: m.u, v: m.v, r: m.r, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(m.u + ',' + m.v); });
     const coupe = new Set(game.cleared || []);
     cases.forEach(c => coupe.add(c));
     P.arbres.forEach(([u, v]) => { game.planted.push(u + ',' + v + '|' + ['plant_tilleul', 'plant_erable', 'plant_cerisier', 'plant_pommier'][(u + v) & 3] + '|'); cases.push(u + ',' + v); });
@@ -9583,50 +9589,106 @@ const Quartier = {
 // ------------------------------------------------------------ Mesures (v131) --
 // Le maire ne pose plus de maisons : il prend des mesures, pour toute la ville.
 const Mesures = {
-  DOMAINES: { dechets: ['♻️', 'Déchets'], eau: ['💧', 'Eau'], ville: ['🏘️', 'Ville'], env: ['🌳', 'Environnement'], energie: ['⚡', 'Énergie'], fin: ['💶', 'Finances'] },
+  // (v136) les bulles de « Gestion de la ville »
+  DOMAINES: {
+    eau:      ['💧', "Gestion de l'eau"],
+    dechets:  ['♻️', 'Gestion des déchets'],
+    env:      ['🌳', 'Environnement'],
+    bonheur:  ['😊', 'Bonheur'],
+    impots:   ['💶', 'Impôts et finances'],
+    deco:     ['🌷', 'Décoration'],
+    securite: ['🛡️', 'Sécurité']
+  },
+  // norme : gratuite le jour où on l'applique ; elle entre en vigueur le lendemain
+  //         et ne se voit ensuite que dans le budget du jour (« effet », en €/habitant/jour).
+  // bat   : une construction ou des travaux ; payée au vote (caisse ou banque de l'État),
+  //         chantier le lendemain, en service le surlendemain.
   LISTE: [
+    // --- l'eau
+    { id: 'regie', dom: 'eau', bat: true, ico: '🚰', nom: "Créer notre régie de l'eau",
+      txt: "La commune produit et distribue elle-même son eau : un château d'eau, une station d'épuration, une équipe. Gros investissement, mais l'eau revient bien moins cher que la redevance à l'intercommunalité.",
+      cout: 600000, effet: { eau: -0.18, admin: 0.03 }, satisf: 2 },
+    // --- les déchets
     { id: 'tri', dom: 'dechets', ico: '♻️', nom: 'Tri sélectif',
       txt: "Des bacs jaunes et des colonnes à verre dans toutes les rues. Les recyclables partent au centre de tri de l'intercommunalité : pas de taxe d'enfouissement, mais le tri a un coût.",
-      cout: 12000, capte: { rec: 0.7 }, canal: 'tri', effet: { collecte: 0.03 }, satisf: 3 },
+      capte: { rec: 0.7 }, canal: 'tri', effet: { collecte: 0.03 }, satisf: 3 },
     { id: 'compost', dom: 'dechets', ico: '🪱', nom: 'Un composteur par foyer',
-      txt: "Un composteur offert à chaque maison : une bonne partie des épluchures et des déchets du jardin ne part plus à la poubelle.",
-      cout: 4000, capte: { ali: 0.4, org: 0.5 }, canal: 'maison', satisf: 2 },
+      txt: "Un composteur pour chaque maison, distribué et suivi par la commune : une bonne partie des épluchures et des déchets du jardin ne part plus à la poubelle.",
+      capte: { ali: 0.4, org: 0.5 }, canal: 'maison', effet: { collecte: 0.006 }, satisf: 2 },
     { id: 'biodechets', dom: 'dechets', ico: '🥕', nom: 'Collecte des biodéchets',
       txt: "Un petit bac marron pour les restes de repas, ramassé chaque semaine et méthanisé. C'est obligatoire en France depuis le 1er janvier 2024.",
-      cout: 8000, capte: { ali: 0.6 }, canal: 'metha', effet: { collecte: 0.03 }, satisf: 2 },
+      capte: { ali: 0.6 }, canal: 'metha', effet: { collecte: 0.03 }, satisf: 2 },
     { id: 'incineration', dom: 'dechets', ico: '🔥', nom: 'Valorisation énergétique',
       txt: "Les déchets résiduels partent à l'incinérateur de l'intercommunalité au lieu d'être enfouis. L'incinération est facturée et taxée aussi, mais moins que l'enfouissement.",
-      cout: 2000, capte: { res: 1 }, canal: 'incin', satisf: 1 },
+      capte: { res: 1 }, canal: 'incin', satisf: 1 },
     { id: 'consignes', dom: 'dechets', ico: '🧴', nom: 'Consignes de tri élargies', requiert: 'tri',
       txt: "Tous les emballages en plastique vont dans le bac jaune : films, pots, barquettes. Une partie des résiduels devient recyclable. Il faut le tri sélectif.",
-      cout: 3000, bascule: [['res', 'tri', 0.06, 0.7]], satisf: 1 },
+      bascule: [['res', 'tri', 0.06, 0.7]], effet: { collecte: 0.004 }, satisf: 1 },
     { id: 'couches', dom: 'dechets', ico: '👶', nom: 'Aide aux couches lavables',
       txt: "La commune aide les jeunes parents à acheter des couches lavables. Les couches jetables pèsent lourd dans la poubelle.",
-      cout: 6000, reduit: { res: 0.04 }, satisf: 2 },
+      reduit: { res: 0.04 }, effet: { admin: 0.01 }, satisf: 2 },
     { id: 'incitative', dom: 'dechets', ico: '⚖️', nom: 'Redevance incitative',
       txt: "Chaque foyer paie selon le poids de sa poubelle. On jette moins et on trie mieux partout… mais au début, ça râle.",
-      cout: 15000, reduit: { tout: 0.15 }, mieux: { rec: 0.15, ali: 0.1, org: 0.1 }, satisf: -6 },
-    { id: 'ressourcerie', dom: 'dechets', ico: '🔧', nom: 'Une ressourcerie',
+      reduit: { tout: 0.15 }, mieux: { rec: 0.15, ali: 0.1, org: 0.1 }, effet: { admin: 0.015 }, satisf: -6 },
+    { id: 'ressourcerie', dom: 'dechets', bat: true, ico: '🔧', nom: 'Une ressourcerie',
       txt: "Un atelier où l'on répare et revend ce qui serait parti à la poubelle : meubles, vélos, petit électroménager.",
       cout: 25000, reduit: { res: 0.03 }, effet: { admin: 0.02 }, satisf: 3 },
-    { id: 'quartier', dom: 'ville', ico: '🏘️', nom: 'Agrandir la ville', quartier: true,
-      txt: "Un projet pour demain : des maisons de plus, tout autour de la ville. Elle grandit toujours par l'extérieur, en prolongeant ses rues." },
-    { id: 'arbres', dom: 'env', ico: '🌳', nom: 'Planter des arbres',
+    // --- l'environnement
+    { id: 'arbres', dom: 'env', bat: true, ico: '🌳', nom: 'Planter des arbres',
       txt: "Une cinquantaine d'arbres dans les rues, sur la place et autour de l'école : de l'ombre l'été, des oiseaux, une ville plus agréable. Il faut ensuite les entretenir.",
       cout: 15000, effet: { entretien: 0.01 }, satisf: 3 },
-    { id: 'led', dom: 'energie', ico: '💡', nom: "L'éclairage en LED",
+    { id: 'led', dom: 'env', bat: true, ico: '💡', nom: "L'éclairage en LED",
       txt: "Les lampadaires passent en LED : une lumière blanche, dirigée vers la chaussée, qui consomme environ trois fois moins. La facture d'électricité baisse.",
       cout: 8000, effet: { elec: -0.04 }, satisf: 1 },
-    { id: 'emprunt', dom: 'fin', ico: '🏦', nom: "Emprunter à la banque de l'État", emprunt: true,
-      txt: "Quand la caisse ne suffit pas, la banque de l'État prête à la commune : elle avance ce qui manque dès qu'on vote un projet. On peut aussi emprunter d'avance. On rembourse chaque jour, pendant 20 ans, à 3,5 % par an. Au-delà du plafond, elle ne prête plus." },
-    { id: 'subvention', dom: 'fin', ico: '📨', nom: 'Demander une subvention', subv: true,
-      txt: "On envoie un dossier pour les projets déjà votés : l'agence de l'eau aide l'eau, le département les arbres, la région l'énergie, l'État les déchets. La réponse arrive le lendemain matin." },
-    { id: 'regie', dom: 'eau', ico: '🚰', nom: "Créer notre régie de l'eau",
-      txt: "La commune produit et distribue elle-même son eau : un château d'eau, une station d'épuration, une équipe. Gros investissement, mais l'eau revient bien moins cher que la redevance à l'intercommunalité.",
-      cout: 600000, effet: { eau: -0.18, admin: 0.03 }, satisf: 2 }
+    { id: 'zerophyto', dom: 'env', ico: '🐝', nom: 'Zéro pesticide',
+      txt: "Plus aucun pesticide dans les espaces publics : on désherbe à la main et on laisse pousser un peu. C'est la loi depuis 2017 pour les communes ; le cimetière et le stade l'ont rejointe en 2022.",
+      effet: { entretien: 0.008 }, satisf: 1 },
+    // --- le bonheur
+    { id: 'marche', dom: 'bonheur', ico: '🧺', nom: 'Un marché le samedi',
+      txt: "Des producteurs du coin sur la place chaque samedi matin. On s'y croise, on y parle : le bourg revit.",
+      effet: { admin: 0.006 }, satisf: 3 },
+    { id: 'fete', dom: 'bonheur', ico: '🎉', nom: 'La fête du village',
+      txt: "Un bal, un feu d'artifice, un repas dans la rue une fois par an. La commune paie l'orchestre et la sécurité.",
+      effet: { admin: 0.01 }, satisf: 4 },
+    { id: 'jeunes', dom: 'bonheur', ico: '⚽', nom: 'Des activités pour les jeunes',
+      txt: "Un animateur le mercredi et pendant les vacances : sport, ateliers, sorties. Les jeunes ne s'ennuient plus au bourg.",
+      effet: { admin: 0.02 }, satisf: 3 },
+    // --- les impôts et les finances
+    { id: 'taxe', dom: 'impots', taxe: true, ico: '🧾', nom: 'Le taux de la taxe foncière',
+      txt: "La seule recette de la commune. La monter rapporte, mais les habitants le sentent ; la baisser fait plaisir, mais il faut pouvoir payer. Le nouveau taux s'applique le lendemain." },
+    { id: 'emprunt', dom: 'impots', ico: '🏦', nom: "Emprunter à la banque de l'État", emprunt: true,
+      txt: "Quand la caisse ne suffit pas, la banque de l'État prête à la commune : elle avance ce qui manque dès qu'on lance une construction. On peut aussi emprunter d'avance. On rembourse chaque jour, pendant 20 ans, à 3,5 % par an." },
+    { id: 'subvention', dom: 'impots', ico: '📨', nom: 'Demander une subvention', subv: true,
+      txt: "On envoie un dossier pour les constructions déjà lancées : l'agence de l'eau aide l'eau, le département l'environnement, la région l'énergie, l'État les déchets. La réponse arrive le lendemain matin." },
+    { id: 'quartier', dom: 'impots', ico: '🏘️', nom: 'Agrandir la ville', quartier: true,
+      txt: "Des maisons de plus, tout autour de la ville : de nouveaux habitants, donc plus de taxe foncière. Chantier demain, livraison le surlendemain. Elle grandit toujours par l'extérieur, en prolongeant ses rues." },
+    // --- la décoration
+    { id: 'fleurir', dom: 'deco', ico: '🌷', nom: 'Fleurir la ville',
+      txt: "Des jardinières aux fenêtres de la mairie, des massifs sur la place et aux entrées du bourg. On peut viser le label « Villes et villages fleuris ».",
+      effet: { entretien: 0.012 }, satisf: 2 },
+    { id: 'noel', dom: 'deco', ico: '✨', nom: 'Les illuminations de Noël',
+      txt: "Des guirlandes dans la grande rue et un sapin sur la place, de fin novembre à début janvier.",
+      effet: { elec: 0.006, entretien: 0.004 }, satisf: 2 },
+    { id: 'mobilier', dom: 'deco', bat: true, ico: '🪑', nom: 'Des bancs et des fontaines',
+      txt: "Des bancs à l'ombre, une fontaine à boire sur la place, des corbeilles : de quoi s'arrêter en ville.",
+      cout: 12000, effet: { entretien: 0.004 }, satisf: 2 },
+    // --- la sécurité
+    { id: 'police', dom: 'securite', ico: '👮', nom: 'Une police municipale',
+      txt: "Deux agents de la commune, en plus de la gendarmerie : stationnement, sorties d'école, tranquillité la nuit.",
+      effet: { admin: 0.06 }, satisf: 2 },
+    { id: 'zone30', dom: 'securite', ico: '🚸', nom: 'Zone 30 dans les quartiers',
+      txt: "La vitesse limitée à 30 km/h dans les rues des quartiers, des panneaux et quelques plateaux. Moins d'accidents, moins de bruit.",
+      effet: { entretien: 0.003 }, satisf: 1 },
+    { id: 'extinction', dom: 'securite', ico: '🌙', nom: "Éteindre l'éclairage la nuit",
+      txt: "Les lampadaires des quartiers s'éteignent de 23 h à 5 h ; la grande rue reste éclairée. On économise et on voit les étoiles… mais certains n'aiment pas rentrer dans le noir.",
+      effet: { elec: -0.035 }, satisf: -1 }
   ],
+  // une mesure est en vigueur à partir de son jour d'entrée (le lendemain, ou le surlendemain pour une construction)
+  REF: 0,
+  quand(){ return this.REF || Date.now(); },
+  votee(id){ return !!Budget.etat().mesures[id]; },
   de(id){ return this.LISTE.find(m => m.id === id) || null; },
-  prise(id){ return !!Budget.etat().mesures[id]; },
+  prise(id){ const m = Budget.etat().mesures[id]; return !!m && (!m.debut || this.quand() >= m.debut); },
   gain(m){ return Budget.jour(null, m.id).solde - Budget.jour().solde; },
   emprunt(montant){
     if(!Budget.peutEmprunter(montant)){
@@ -9643,28 +9705,60 @@ const Mesures = {
   },
   prendre(id){
     const m = this.de(id);
-    if(!m || m.bientot || m.emprunt || this.prise(id)) return;
-    if(m.requiert && !this.prise(m.requiert)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(`Il faut d'abord : ${this.de(m.requiert).nom}`); return; }
-    if(m.seuil && game.population < m.seuil){
-      if(typeof Son !== 'undefined') Son.joue('refus');
-      UI.toast(`Il faut au moins ${m.seuil.toLocaleString('fr-FR')} habitants pour ${m.nom.toLowerCase()}.`);
-      return;
+    if(!m || m.bientot || m.emprunt || m.taxe || this.votee(id)) return;
+    if(m.requiert && !this.votee(m.requiert)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(`Il faut d'abord : ${this.de(m.requiert).nom}`); return; }
+    const g = Budget.etat(), M1 = Jour.minuitApres(Date.now());
+    let fin = null;
+    if(m.bat){
+      if(!Budget.peutFinancer(m.cout)){
+        if(typeof Son !== 'undefined') Son.joue('refus');
+        UI.toast(`Il manque ${fmtMoneyShort(m.cout - game.money)}, et la banque de l'État ne prête pas davantage : ${Budget.epargneJour() <= 0 ? "la commune ne met rien de côté. Il faut d'abord économiser." : `au plus 12 ans d'épargne, soit ${fmtMoneyShort(Budget.plafond())} de dette.`}`);
+        return;
+      }
+      fin = Budget.financer(m.cout);
+      g.mesures[id] = { t: Date.now(), chantier: M1, debut: M1 + JOUR_MS };
+    } else {
+      g.mesures[id] = { t: Date.now(), debut: M1 };
     }
-    if(!Budget.peutFinancer(m.cout)){
-      if(typeof Son !== 'undefined') Son.joue('refus');
-      UI.toast(`Il manque ${fmtMoneyShort(m.cout - game.money)}, et la banque de l'État ne prête pas davantage : ${Budget.epargneJour() <= 0 ? "la commune ne met rien de côté. Il faut d'abord économiser." : `au plus 12 ans d'épargne, soit ${fmtMoneyShort(Budget.plafond())} de dette.`}`);
-      return;
-    }
-    const fin = Budget.financer(m.cout);
-    const g = Budget.etat();
-    g.mesures[id] = { t: Date.now() };
     if(typeof Services !== 'undefined') Services.maj();
-    g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + (m.satisf || 0)));
-    if(typeof Son !== 'undefined') Son.joue('pieces');
-    UI.toast(`${m.ico} ${m.nom} : c'est voté ! ${fin && fin.emprunt ? `La banque de l'État a prêté ${fmtMoneyShort(fin.emprunt)}. ` : ''}Les effets comptent dès ce soir.`);
+    if(typeof Son !== 'undefined') Son.joue(m.bat ? 'pieces' : 'pose');
+    UI.toast(m.bat
+      ? `${m.ico} ${m.nom} : c'est lancé ! ${fin && fin.emprunt ? `La banque de l'État a prêté ${fmtMoneyShort(fin.emprunt)}. ` : ''}Chantier demain, en service après-demain.`
+      : `${m.ico} ${m.nom} : c'est décidé. La mesure s'applique dès demain.`);
     SaveSystem.saveCurrent();
     UI.refreshHud();
     this.rendre();
+  },
+  // le taux de la taxe foncière, en pourcentage du taux de départ
+  TAUX: [0.9, 1, 1.05, 1.1, 1.2],
+  taux(){ const g = Budget.etat(); return g.taxe || 1; },
+  changerTaux(t){
+    const g = Budget.etat();
+    if((g.taxeProchain || g.taxe || 1) === t) return;
+    g.taxeProchain = t;
+    if(typeof Son !== 'undefined') Son.joue('pose');
+    UI.toast(t === (g.taxe || 1) ? 'Le taux reste le même.' : `🧾 Nouveau taux voté : ${Math.round(t * 100)} % du taux de départ, dès demain.`);
+    SaveSystem.saveCurrent(); this.rendre();
+  },
+  // la nuit : ce qui entre en vigueur, et le nouveau taux de taxe
+  nuit(M){
+    const g = Budget.etat(), out = [];
+    Object.entries(g.mesures).forEach(([id, r]) => {
+      if(r.applique || !r.debut || r.debut > M + 60000) return;
+      r.applique = true;
+      const m = this.de(id);
+      if(!m) return;
+      g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + (m.satisf || 0)));
+      out.push([m.ico + ' ' + m.nom, m.bat ? 'en service' : 'en vigueur']);
+    });
+    if(g.taxeProchain && g.taxeProchain !== (g.taxe || 1)){
+      const avant = g.taxe || 1, apres = g.taxeProchain;
+      g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) - Math.round((apres - avant) * 40)));
+      g.taxe = apres;
+      out.push(['🧾 Taxe foncière', `${Math.round(apres * 100)} % du taux de départ`]);
+    }
+    delete g.taxeProchain;
+    return out;
   },
   el(){
     let e = document.getElementById('mesures');
@@ -9686,6 +9780,19 @@ const Mesures = {
 #mesures .ind i{display:block;font-style:normal;font-size:11.5px;color:#6B7B8C;margin-top:1px}
 #mesures .ind.mal b{color:#C2453F}#mesures .ind.bof b{color:#C98A1E}#mesures .ind.bien b{color:#2F9D5C}
 #mesures .jauge{height:5px;border-radius:3px;background:#E3E9EF;margin-top:5px;overflow:hidden}#mesures .jauge>u{display:block;height:100%;border-radius:3px}
+#mesures .mz-bulles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+#mesures .bulle{background:#fff;border-radius:20px;padding:12px 12px 10px;box-shadow:0 2px 10px rgba(30,60,90,.10);cursor:pointer;display:flex;flex-direction:column;gap:3px;transition:transform .12s}
+#mesures .bulle:active{transform:scale(.97)}
+#mesures .bulle .bi{font-size:30px;line-height:1}
+#mesures .bulle .bn{font-weight:900;font-size:15px}
+#mesures .bulle .bs{font-size:12px;font-weight:800}
+#mesures .bulle .bc{font-size:11px;color:#6A7888;font-weight:700}
+#mesures .mz-retour{display:inline-flex;align-items:center;gap:4px;background:#E6ECF2;border-radius:999px;padding:5px 12px;font-weight:900;font-size:13px;cursor:pointer;margin-bottom:8px}
+#mesures .attente{background:#FFF4D6;color:#8A6A10;border-radius:999px;padding:6px 12px;font-weight:900;font-size:13px;text-align:center;margin-top:auto}
+#mesures .taux{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+#mesures .taux span{background:#E6ECF2;border-radius:999px;padding:6px 10px;font-weight:900;font-size:13px;cursor:pointer}
+#mesures .taux span.on{background:#1F9E8F;color:#fff}
+#mesures .taux span.next{outline:2px dashed #1F9E8F}
 #mesures .mz-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:9px}
 #mesures .carte{background:#fff;border-radius:16px;padding:10px 12px;box-shadow:0 1px 4px rgba(20,40,60,.12);display:flex;flex-direction:column;gap:5px}
 #mesures .carte .t{font-size:15px;font-weight:900}#mesures .carte .d{font-size:12.5px;line-height:1.35;color:#46566A}
@@ -9697,10 +9804,11 @@ const Mesures = {
 #mesures .carte .soon{margin-top:auto;font-weight:800;color:#8796A5;font-size:12.5px}`;
     document.head.appendChild(st);
     e = document.createElement('div'); e.id = 'mesures';
-    e.innerHTML = '<div class="mz"><div class="mz-tete"><h2>🏛️ Mesures</h2><div class="mz-x" id="mz-x">×</div></div><div id="mz-corps"></div></div>';
+    e.innerHTML = '<div class="mz"><div class="mz-tete"><h2 id="mz-titre">🏛️ Gestion de la ville</h2><div class="mz-x" id="mz-x">×</div></div><div id="mz-corps"></div></div>';
     e.addEventListener('click', ev => { if(ev.target === e) this.fermer(); });
     (document.getElementById('screen-game') || document.body).appendChild(e);
     e.querySelector('#mz-x').addEventListener('click', () => this.fermer());
+    const c0 = e.querySelector('.mz');
     e.querySelector('#mz-corps').addEventListener('click', ev => {
       const b = ev.target.closest('[data-prendre]');
       if(b) this.prendre(b.dataset.prendre);
@@ -9709,6 +9817,10 @@ const Mesures = {
       if(em) this.emprunt(+em.dataset.emprunt);
       const qz = ev.target.closest('[data-quartier]');
       if(qz) Quartier.lancer(qz.dataset.quartier, Quartier.choix);
+      const vu = ev.target.closest('[data-vue]');
+      if(vu){ this.vue = vu.dataset.vue || null; this.rendre(); c0.scrollTop = 0; if(typeof Son !== 'undefined') Son.joue('clic'); return; }
+      const tx = ev.target.closest('[data-taux]');
+      if(tx){ this.changerTaux(+tx.dataset.taux); return; }
       const tz = ev.target.closest('[data-taille]');
       if(tz){ Quartier.choix = +tz.dataset.taille; this.rendre(); }
     });
@@ -9718,6 +9830,7 @@ const Mesures = {
     if(!game) return;
     try{ CellMenu.close(); Sheets.closeMenu(); }catch(err){}
     const e = this.el();
+    this.vue = null;
     this.rendre();
     e.classList.add('show');
     if(typeof Son !== 'undefined') Son.joue('clic');
@@ -9744,6 +9857,10 @@ const Mesures = {
       { t: '🌳 Environnement', v: (Bio.LIBELLES && Bio.LIBELLES[bio - 1]) || '—', i: Mesures.prise('arbres') ? 'des arbres dans les rues, sur la place, à l\'école' : "presque pas d'arbres, des champs tout autour", c: bio >= 5 ? 'mal' : bio >= 3 ? 'bof' : 'bien' },
       { t: '🌊 Risques', v: 'Non protégée', i: 'rien contre les crues ni la sécheresse', c: 'mal' }
     ];
+    this._L = L;
+    return this.indHTML(L);
+  },
+  indHTML(L){
     const col = { mal: '#C2453F', bof: '#D9A030', bien: '#2F9D5C' };
     return L.map(x => `<div class="ind ${x.c}"><small>${x.t}</small><b>${x.v}</b><i>${x.i}</i>${x.j != null ? `<div class="jauge"><u style="width:${Math.max(3, Math.min(100, x.j))}%;background:${col[x.c]}"></u></div>` : ''}</div>`).join('');
   },
@@ -9760,7 +9877,7 @@ const Mesures = {
           <div style="background:#F3F6F9;border-radius:12px;padding:8px 10px"><div style="font-weight:900">🏗️ ${P.nom}</div>
             <div class="d">Rien à payer : il construit et verse la taxe d'aménagement (${fmtMoneyShort(P.recetteMaison * nb)}). Mais il serre les maisons, sans un arbre.</div>
             <div class="e" style="color:#C2453F">${P.satisf} % de satisfaction</div>
-            <div class="go" data-quartier="promoteur" style="margin-top:6px">Voter · gratuit</div></div>
+            <div class="go" data-quartier="promoteur" style="margin-top:6px">Lancer · gratuit</div></div>
           <div style="background:#F3F6F9;border-radius:12px;padding:8px 10px"><div style="font-weight:900">🏛️ ${Cm.nom}</div>
             <div class="d">La commune aménage, avec des jardins et des arbres, puis revend les terrains (${fmtMoneyShort(Cm.recetteMaison * nb)}).</div>
             <div class="e">+${Cm.satisf} % de satisfaction</div>
@@ -9772,11 +9889,19 @@ const Mesures = {
       const bts = [50000, 100000, 200000].map(v => `<div class="go${Budget.peutEmprunter(v) ? '' : ' off'}" data-emprunt="${v}">${fmtMoneyShort(v)}</div>`).join('');
       return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e" style="color:${d >= pl ? '#C2453F' : '#46566A'}">Reste à rembourser : ${fmtMoneyShort(d)} sur ${fmtMoneyShort(pl)} possibles. La banque prête jusqu'à 12 ans d'épargne : la commune met de côté ${fmtMoneyShort(Math.max(0, Budget.epargneAn()))} par an${Budget.epargneJour() <= 0 ? ', donc rien pour l\'instant' : ''}.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">${bts}</div></div>`;
     }
+    if(m.taxe){
+      const G = Budget.etat(), t = G.taxe || 1, nx = G.taxeProchain;
+      const rec = t2 => Math.round(game.population * Budget.TAXE * t2);
+      const opts = this.TAUX.map(x => `<span class="${x === t ? 'on' : ''}${nx === x && x !== t ? ' next' : ''}" data-taux="${x}">${Math.round(x * 100)} %</span>`).join('');
+      return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div>
+        <div class="e">Aujourd'hui : ${Math.round(t * 100)} % du taux de départ, soit ${eur(rec(t))} par jour${nx && nx !== t ? ` · demain : ${Math.round(nx * 100)} %, soit ${eur(rec(nx))} par jour (${nx > t ? '−' : '+'}${Math.round(Math.abs(nx - t) * 40)} % de satisfaction)` : ''}</div>
+        <div class="taux">${opts}</div></div>`;
+    }
     if(m.subv){
       const S = Subvention.etat(), E = Subvention.eligibles(), tot = E.reduce((n, x) => n + x.montant, 0);
       let corps, bout;
       if(S.dossier){ corps = `Le dossier est parti : ${S.dossier.ids.length} projet${S.dossier.ids.length > 1 ? 's' : ''}. La réponse arrive demain matin, avec le courrier du Trésor.`; bout = '<div class="soon">Dossier envoyé</div>'; }
-      else if(!E.length){ corps = m.txt + (S.faits.length ? ' Tous les projets votés ont déjà été aidés.' : " Vote d'abord un projet (arbres, LED, déchets, eau)."); bout = '<div class="soon">Rien à demander pour l\'instant</div>'; }
+      else if(!E.length){ corps = m.txt + (S.faits.length ? ' Tous les projets votés ont déjà été aidés.' : " Lance d'abord une construction (arbres, LED, ressourcerie, régie de l'eau…)."); bout = '<div class="soon">Rien à demander pour l\'instant</div>'; }
       else { corps = E.map(x => `${x.org} : <b>${Math.round(x.taux * 100)} %</b> de ${x.nom.toLowerCase()}, soit ${fmtMoneyShort(x.montant)}`).join('<br>'); bout = `<div class="go" data-subv="1">Envoyer le dossier · ${fmtMoneyShort(tot)} espérés</div>`; }
       return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${corps}</div>${bout}</div>`;
     }
@@ -9785,23 +9910,55 @@ const Mesures = {
     const effet = [];
     if(m.capte || m.reduit || m.bascule){ const avant = Budget.enfouis(), apres = Budget.enfouis(m.id); if(!pris && avant - apres > 0.001) effet.push(`−${Math.round((avant - apres) * 100)} points de déchets enfouis`); }
     if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
-    if(!pris) effet.push(`${g >= 0 ? '+' : '−'}${eur(Math.abs(g))} par jour`);
+    if(!pris && Math.abs(g) >= 1) effet.push(`${g >= 0 ? '+' : '−'}${eur(Math.abs(g))} par jour`);
     if(m.satisf) effet.push(`+${m.satisf} % de satisfaction`);
-    const emp = Budget.aEmprunter(m.cout), bas = m.seuil && game.population < m.seuil;
-    const bout = pris ? '<div class="ok">✓ En place</div>'
-      : bas ? `<div class="soon">À partir de ${m.seuil.toLocaleString('fr-FR')} habitants</div>`
-      : `<div class="go${Budget.peutFinancer(m.cout) ? '' : ' off'}" data-prendre="${m.id}">Voter · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(dont ${fmtMoneyShort(emp)} empruntés)</small>` : ''}</div>`;
+    const r = Budget.etat().mesures[m.id], emp = m.bat ? Budget.aEmprunter(m.cout) : 0;
+    const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
+    const bout = pris ? `<div class="ok">✓ ${m.bat ? 'En service' : 'En vigueur'}</div>`
+      : attente ? `<div class="attente">${attente}</div>`
+      : m.bat ? `<div class="go${Budget.peutFinancer(m.cout) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(dont ${fmtMoneyShort(emp)} empruntés)</small>` : ''}</div>`
+      : `<div class="go" data-prendre="${m.id}">Appliquer dès demain</div>`;
     return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e">${effet.join(' · ')}</div>${bout}</div>`;
   },
+  // (v136) l'accueil : les chiffres clés et les bulles ; puis la page d'une bulle
+  IND: { eau: 'Eau', dechets: 'Déchets', env: 'Environnement', bonheur: 'Satisfaction', impots: 'Finances' },
   rendre(){
     const c = document.getElementById('mz-corps');
     if(!c || !game) return;
-    let h = `<h3>L'état de la commune</h3><div class="mz-ind">${this.indicateurs()}</div>`;
-    Object.entries(this.DOMAINES).forEach(([k, [ico, nom]]) => {
-      const L = this.LISTE.filter(m => m.dom === k);
-      if(!L.length) return;
-      h += `<h3>${ico} ${nom}</h3><div class="mz-cartes">${L.map(m => this.carte(m)).join('')}</div>`;
-    });
+    this.indicateurs();
+    const L = this._L || [], T = document.getElementById('mz-titre');
+    const ind = k => L.filter(x => x.t.indexOf(k) >= 0);
+    const col = { mal: '#C2453F', bof: '#D9A030', bien: '#2F9D5C' };
+    let h;
+    if(!this.vue || !this.DOMAINES[this.vue]){
+      this.vue = null;
+      if(T) T.textContent = '🏛️ Gestion de la ville';
+      h = `<div class="mz-ind">${this.indHTML(L.filter(x => /Finances|Satisfaction|Habitants/.test(x.t)))}</div><div class="mz-bulles">`;
+      Object.entries(this.DOMAINES).forEach(([k, [ico, nom]]) => {
+        const M = this.LISTE.filter(m => m.dom === k);
+        const n = M.filter(m => this.votee(m.id) && !m.emprunt && !m.subv && !m.quartier && !m.taxe).length;
+        const i = this.IND[k] ? ind(this.IND[k])[0] : null;
+        h += `<div class="bulle" data-vue="${k}"><div class="bi">${ico}</div><div class="bn">${nom}</div>
+          ${i ? `<div class="bs" style="color:${col[i.c]}">${i.v}</div>` : ''}
+          <div class="bc">${n ? `${n} mesure${n > 1 ? 's' : ''} décidée${n > 1 ? 's' : ''}` : 'rien de décidé'}</div></div>`;
+      });
+      h += '</div>';
+    } else {
+      const [ico, nom] = this.DOMAINES[this.vue];
+      if(T) T.textContent = ico + ' ' + nom;
+      const M = this.LISTE.filter(m => m.dom === this.vue);
+      const normes = M.filter(m => !m.bat && !m.emprunt && !m.subv && !m.quartier && !m.taxe);
+      const bats = M.filter(m => m.bat || m.quartier);
+      const autres = M.filter(m => m.emprunt || m.subv || m.taxe);
+      const I = this.IND[this.vue] ? ind(this.IND[this.vue]) : [];
+      if(this.vue === 'env') I.push(...ind('Risques'));
+      h = `<div class="mz-retour" data-vue="">‹ Gestion de la ville</div>`;
+      if(I.length) h += `<div class="mz-ind">${this.indHTML(I)}</div>`;
+      if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
+      if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe chaque jour dans le budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
+      if(bats.length) h += `<h3>Les constructions</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Payées au lancement (avec la caisse, ou la banque de l'État) : chantier le lendemain, en service le surlendemain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
+      if(this.vue === 'securite') h += `<p style="margin-top:10px;font-size:12px;color:#6A7888;font-weight:700">🚒 La caserne des pompiers et 🚓 la gendarmerie veillent déjà sur le bourg.</p>`;
+    }
     c.innerHTML = h;
   }
 };
@@ -10910,16 +11067,21 @@ const Jour = {
       // (v131) le budget de la journée : la taxe foncière moins les dépenses
       const hab = memo && memo.hab != null ? memo.hab : Housing.target();
       if(memo) memo.hab = hab;
+      Mesures.REF = M - 1;                 // (v136) le jour écoulé, avec les mesures de ce jour-là
       const B = Budget.jour(hab);
+      Mesures.REF = 0;
       game.money += B.solde;
       const subv = Subvention.nuit();
+      const vigueur = Mesures.nuit(M);
+      if(vigueur.length && typeof Services !== 'undefined') Services.maj();
+      game.buildings.forEach(b => { if(b.service && b.constructionEnd && b.constructionEnd <= M + 60000){ b.constructionEnd = null; delete b.debutChantier; try{ PopFin.set(b, performance.now()); }catch(e){} } });
       Budget.rembourser();
       const livre = Quartier.livrer(M);
       if(livre.length){ Power.invalidate(); Housing.invalidate(); if(memo) memo.hab = null; }
       livre.forEach(q => { if(q.recette) game.money += q.recette; });
       Courrier.poster({ genre: 'budget', t: M, hab, recettes: B.recettes, lignes: B.lignes.map(l => [l.nom, l.montant]),
                         solde: B.solde, tresor: game.money, enfouis: Budget.enfouis(), montant: 0, reste: 0,
-                        quartiers: livre.map(q => [q.nom, q.mode, q.recette || 0, q.maisons]), subv });
+                        quartiers: livre.map(q => [q.nom, q.mode, q.recette || 0, q.maisons]), subv, vigueur });
       game.gestion.tonnes = Math.round(Budget.flux().total * hab) / 1000;
       return { neuves: [], perdues: 0 };          // (v132) plus de demandes pour construire
     }
@@ -14633,6 +14795,7 @@ const Courrier = {
         <table class="lettre-budget"><tr class="rec"><td>Taxe foncière · ${pl(l.hab, 'habitant')}</td><td>+${eur(l.recettes)}</td></tr>${lignes}
         <tr class="tot"><td>Solde de la journée</td><td>${sg(l.solde)}</td></tr></table>
         <p>${l.solde > 0 ? 'Un bénéfice : il est versé à la trésorerie.' : l.solde < 0 ? 'Un déficit : il a été pris sur la trésorerie.' : 'Les comptes sont à l’équilibre : rien de gagné, rien de perdu.'} Trésorerie : <b>${eur(l.tresor)}</b>.</p>
+        ${(l.vigueur || []).length ? `<p>Ce matin :</p><ul class="lettre-nuit">${l.vigueur.map(x => `<li><span>✅</span><div><b>${esc(x[0])}</b> : ${esc(x[1])}</div></li>`).join('')}</ul>` : ''}
         ${(l.subv || []).length ? `<p>📨 Les subventions sont arrivées :</p><table class="lettre-budget">${l.subv.map(x => `<tr class="rec"><td>${esc(x[0])} · ${esc(x[1])}</td><td>+${eur(x[2])}</td></tr>`).join('')}</table>` : ''}
         ${(l.quartiers || []).map(q => `<p>🏘️ L'agrandissement est terminé : ${q[3]} maisons de plus. ${q[1] === 'promoteur' ? `Le promoteur a versé la taxe d'aménagement : <b>+${eur(q[2])}</b>.` : `Les terrains ont été vendus aux nouveaux habitants : <b>+${eur(q[2])}</b>.`}</p>`).join('')}
         ${l.enfouis != null ? `<p class="lettre-delai">Déchets : ${Math.round(l.enfouis * 100)} % partent encore à l'enfouissement. L'État en exige 10 % au plus.</p>` : ''}`;
@@ -21012,6 +21175,8 @@ function drawSaison(x, y, scale, b, ghost){
 function drawBuildingDirect(x, y, scale, b, ghost){
   const def = CONFIG.buildings[b.type];
   if(!def) return;
+  if(b.debutChantier && Date.now() < b.debutChantier) return;     // (v136) le chantier commence demain
+  if(def.kind === 'ne_deco' && b.constructionEnd && Atlas.charger()['chantier_p0_r0']){ Atlas.poserCle('chantier_p0_r0', x, y, scale); return; }
   if(def.kind === 'lampe'){ drawLampadaire(x, y, scale, b, ghost); return; }
   if(def.kind === 'ne_deco'){ if(!ghost) contactShadow(x, y + 2 * scale, 14 * scale, 7 * scale, 0.22); Atlas.poserCle(def.sprite, x, y, scale, ghost ? 0.62 : 1); return; }
   if(def.kind === 'saison'){ if(!DecoSprite.dessiner(x, y, scale, b, ghost)) drawSaison(x, y, scale, b, ghost); return; }
