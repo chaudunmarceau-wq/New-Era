@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v141</div>
+      <div class="menu-foot">Prototype · v142</div>
     </div>
   </div>
 
@@ -8982,6 +8982,7 @@ function adoptGame(data, slot){
   poserArriveeCourant();
   poserLigneDepart();
   Terrain.init();
+  if(game.mesures) Budget.convertir();
   if(game.mesures && typeof Services !== 'undefined') Services.maj();
   Champs.init();
   Nouv.init();
@@ -9097,7 +9098,7 @@ const Budget = {
   },
   // --- l'emprunt ---
   PLAFOND_ANS: 12, TAUX: 0.035, ANS: 20,
-  dette(){ return (this.etat().emprunts || []).reduce((n, e) => n + Math.max(0, e.reste), 0); },
+  dette(){ return Math.max(0, -game.money); },
   // (v135) l'épargne brute : ce que la commune met de côté chaque jour avec son
   // fonctionnement (recettes moins dépenses courantes, sans les remboursements)
   epargneJour(){
@@ -9105,7 +9106,7 @@ const Budget = {
     return B.recettes - B.lignes.filter(l => l.k !== 'dette').reduce((n, l) => n + l.montant, 0);
   },
   epargneAn(){ return this.epargneJour() * 365; },
-  // la banque de l'État prête tant que la dette se rembourse en 12 ans d'épargne brute au plus
+  // la caisse peut descendre jusqu'à −12 années de bénéfices
   plafond(){ return Math.max(0, Math.round(this.epargneAn() * this.PLAFOND_ANS)); },
   // la capacité de désendettement : en combien d'années l'épargne rembourserait toute la dette
   annees(){ const d = this.dette(), e = this.epargneAn(); return d <= 0 ? 0 : e > 0 ? d / e : Infinity; },
@@ -9118,18 +9119,28 @@ const Budget = {
     game.money += m;
     return true;
   },
-  // (v134) lancer un projet : la caisse paie ; s'il manque de l'argent, la banque
-  // de l'État prête ce qui manque (arrondi aux 10 000 € du dessus), sous le plafond.
-  aEmprunter(cout){
-    const manque = cout - game.money;
-    return manque > 0 ? Math.ceil(manque / 10000) * 10000 : 0;
+  // (v142) lancer une construction : la caisse paie, et peut descendre sous zéro
+  // (5 000 € en caisse, un projet à 200 000 € : la caisse est à −195 000 €).
+  // Deux limites : on ne lance rien si la caisse est déjà dans le rouge, et elle
+  // ne peut pas descendre plus bas que 12 années de bénéfices (le plafond).
+  aEmprunter(cout){ return Math.max(0, cout - Math.max(0, game.money)); },
+  peutFinancer(cout){ return game.money >= 0 && game.money - cout >= -this.plafond(); },
+  pourquoiPas(cout){
+    if(game.money < 0) return `La caisse est déjà dans le rouge (${fmtMoneyShort(game.money)}) : il faut revenir au positif avant de lancer un nouveau projet.`;
+    if(this.epargneJour() <= 0) return `Il manque ${fmtMoneyShort(cout - game.money)}, et la commune ne fait aucun bénéfice : la caisse ne peut pas passer dans le rouge.`;
+    return `Il manque ${fmtMoneyShort(cout - game.money)} : la caisse ne peut pas descendre sous ${fmtMoneyShort(-this.plafond())} (12 années de bénéfices).`;
   },
-  peutFinancer(cout){ const e = this.aEmprunter(cout); return !e || this.peutEmprunter(e); },
   financer(cout){
-    const e = this.aEmprunter(cout);
-    if(e && !this.emprunter(e)) return null;
+    if(!this.peutFinancer(cout)) return null;
     game.money -= cout;
-    return { emprunt: e };
+    return { rouge: game.money < 0 ? -game.money : 0 };
+  },
+  convertir(){
+    const g = this.etat();
+    if(!g.emprunts || !g.emprunts.length) return;
+    const r = this.TAUX, n = this.ANS;
+    g.emprunts.forEach(e => { const an = e.capital * r / (1 - Math.pow(1 + r, -n)); game.money -= Math.round(e.reste * e.capital / (an * n)); });
+    g.emprunts = [];
   },
   remboursement(){ return (this.etat().emprunts || []).reduce((n, e) => n + (e.reste > 0 ? Math.min(e.jour, e.reste) : 0), 0); },
   rembourser(){
@@ -9563,14 +9574,14 @@ const Quartier = {
     const cout = M.coutMaison * n;
     if(!Budget.peutFinancer(cout)){
       Son.joue('refus');
-      UI.toast(`Il manque ${fmtMoneyShort(cout - game.money)}, et la banque de l'État ne prête pas davantage : ${Budget.epargneJour() <= 0 ? "la commune ne met rien de côté. Il faut d'abord économiser." : `au plus 12 ans d'épargne, soit ${fmtMoneyShort(Budget.plafond())} de dette.`}`);
+      UI.toast(Budget.pourquoiPas(cout));
       return;
     }
     const P = this.plan(mode, n);
     if(!P || P.maisons.length < Math.min(5, n)){ Son.joue('refus'); UI.toast("Il n'y a plus de place autour de la ville pour s'agrandir."); return; }
     const vrai = M.coutMaison * P.maisons.length;
     const finQ = Budget.financer(vrai);
-    if(finQ && finQ.emprunt) UI.toast(`🏦 La banque de l'État a prêté ${fmtMoneyShort(finQ.emprunt)} pour l'agrandissement.`);
+    if(finQ && finQ.rouge) UI.toast(`L'agrandissement est lancé : la caisse est à −${fmtMoneyShort(finQ.rouge)}.`);
     const fin = Jour.minuitApres(Date.now()) + (this.JOURS - 1) * JOUR_MS;
     const nom = this.NOMS[this.liste().length % this.NOMS.length];
     const cases = [];
@@ -9696,7 +9707,7 @@ const Mesures = {
     if(m.bat){
       if(!Budget.peutFinancer(m.cout)){
         if(typeof Son !== 'undefined') Son.joue('refus');
-        UI.toast(`Il manque ${fmtMoneyShort(m.cout - game.money)}, et la banque de l'État ne prête pas davantage : ${Budget.epargneJour() <= 0 ? "la commune ne met rien de côté. Il faut d'abord économiser." : `au plus 12 ans d'épargne, soit ${fmtMoneyShort(Budget.plafond())} de dette.`}`);
+        UI.toast(Budget.pourquoiPas(m.cout));
         return;
       }
       fin = Budget.financer(m.cout);
@@ -9707,7 +9718,7 @@ const Mesures = {
     if(typeof Services !== 'undefined') Services.maj();
     if(typeof Son !== 'undefined') Son.joue(m.bat ? 'pieces' : 'pose');
     UI.toast(m.bat
-      ? `${m.ico} ${m.nom} : c'est lancé ! ${fin && fin.emprunt ? `La banque de l'État a prêté ${fmtMoneyShort(fin.emprunt)}. ` : ''}Chantier demain, en service après-demain.`
+      ? `${m.ico} ${m.nom} : c'est lancé ! ${fin && fin.rouge ? `La caisse est à −${fmtMoneyShort(fin.rouge)}. ` : ''}Chantier demain, en service après-demain.`
       : `${m.ico} ${m.nom} : c'est décidé. La mesure s'applique dès demain.`);
     SaveSystem.saveCurrent();
     UI.refreshHud();
@@ -9853,7 +9864,7 @@ const Mesures = {
     const sat = Math.round(g.satisf || 42);
     const L = [
       (() => { const an = Budget.annees(), d = Budget.dette();
-        const txt = d <= 0 ? 'aucune dette' : an === Infinity ? `dette ${fmtMoneyShort(d)}, rien de côté pour la rembourser` : `dette ${fmtMoneyShort(d)} = ${an.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ans d'épargne`;
+        const txt = d <= 0 ? `peut descendre jusqu'à ${fmtMoneyShort(-Budget.plafond())}` : an === Infinity ? `dans le rouge, sans bénéfice pour remonter` : `dans le rouge : ${an.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ans de bénéfices pour remonter`;
         return { t: '💶 Finances', v: fmtMoneyShort(game.money), i: `solde du jour : ${B.solde >= 0 ? '+' : '−'}${eur(Math.abs(B.solde))} · ${txt}`,
           c: an > 12 || B.solde < 0 ? 'mal' : an > 8 ? 'bof' : 'bien', j: d > 0 ? Math.max(3, 100 - an / 12 * 100) : null }; })(),
       { t: '🙂 Satisfaction', v: sat + ' %', i: sat < 40 ? 'les habitants râlent' : sat < 60 ? 'les habitants attendent du changement' : 'les habitants sont contents', c: sat < 40 ? 'mal' : sat < 60 ? 'bof' : 'bien', j: sat },
@@ -9890,7 +9901,7 @@ const Mesures = {
           <div style="background:#F3F6F9;border-radius:12px;padding:8px 10px"><div style="font-weight:900">🏛️ ${Cm.nom}</div>
             <div class="d">La commune aménage, avec des jardins et des arbres, puis revend les terrains (${fmtMoneyShort(Cm.recetteMaison * nb)}).</div>
             <div class="e">+${Cm.satisf} % de satisfaction</div>
-            <div class="go${Budget.peutFinancer(Cm.coutMaison * nb) ? '' : ' off'}" data-quartier="commune" style="margin-top:6px">Voter · ${fmtMoneyShort(Cm.coutMaison * nb)}${Budget.aEmprunter(Cm.coutMaison * nb) ? ` <small style="font-weight:700;opacity:.85">(dont ${fmtMoneyShort(Budget.aEmprunter(Cm.coutMaison * nb))} empruntés)</small>` : ''}</div></div>
+            <div class="go${Budget.peutFinancer(Cm.coutMaison * nb) ? '' : ' off'}" data-quartier="commune" style="margin-top:6px">Voter · ${fmtMoneyShort(Cm.coutMaison * nb)}${Budget.aEmprunter(Cm.coutMaison * nb) ? ` <small style="font-weight:700;opacity:.85">(caisse à −${fmtMoneyShort(Budget.aEmprunter(Cm.coutMaison * nb))})</small>` : ''}</div></div>
         </div></div>`;
     }
     if(m.emprunt){
@@ -9938,7 +9949,7 @@ const Mesures = {
     const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
     const bout = pris ? `<div class="ok">✓ ${m.bat ? 'En service' : 'En vigueur'}</div>`
       : attente ? `<div class="attente">${attente}</div>`
-      : m.bat ? `<div class="go${Budget.peutFinancer(m.cout) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(dont ${fmtMoneyShort(emp)} empruntés)</small>` : ''}</div>`
+      : m.bat ? `<div class="go${Budget.peutFinancer(m.cout) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(caisse à −${fmtMoneyShort(game.money - m.cout < 0 ? m.cout - game.money : 0)})</small>` : ''}</div>`
       : `<div class="go" data-prendre="${m.id}">Appliquer dès demain</div>`;
     return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e">${effet.join(' · ')}</div>${bout}</div>`;
   },
@@ -14283,7 +14294,7 @@ const Matin = {
     const lettres = Courrier.boite().filter(l => (m.ids || []).indexOf(l.id) >= 0 && l.genre === 'budget');
     if(lettres.length){
       const so = lettres.reduce((n, l) => n + (l.solde || 0), 0);
-      L.push({ t: (lettres.length > 1 ? `Sur ces ${lettres.length} jours, ` : 'Hier, ') + (so > 0 ? `la commune a gagné ${eur(so)}.` : so < 0 ? `la commune a perdu ${eur(so)}.` : 'les comptes sont restés à l’équilibre.') + ` Il y a ${fmtMoneyShort(game.money)} en caisse.` + (Budget.dette() > 0 ? ` Il reste ${fmtMoneyShort(Budget.dette())} d'emprunts à rembourser.` : ''), vue: coeur, z: 1.3 });
+      L.push({ t: (lettres.length > 1 ? `Sur ces ${lettres.length} jours, ` : 'Hier, ') + (so > 0 ? `la commune a gagné ${eur(so)}.` : so < 0 ? `la commune a perdu ${eur(so)}.` : 'les comptes sont restés à l’équilibre.') + ` Il y a ${fmtMoneyShort(game.money)} en caisse.` + (game.money < 0 ? ` La caisse est dans le rouge : pas de nouveau projet avant de revenir au positif.` : ''), vue: coeur, z: 1.3 });
       lettres.forEach(l => (l.quartiers || []).forEach(q => {
         const Q = (game.gestion.quartiers || []).find(x => x.nom === q[0]);
         L.push({ t: `La ville s'est agrandie cette nuit : ${q[3]} maisons de plus, et les nouveaux habitants emménagent déjà !`, vue: Q ? [Q.u, Q.v] : coeur, z: 1.25 });
