@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v139</div>
+      <div class="menu-foot">Prototype · v140</div>
     </div>
   </div>
 
@@ -9156,7 +9156,7 @@ const Budget = {
     const W = this.eau(extra);
     const recL = [
       { k: 'tf', nom: 'Taxe foncière', montant: Math.round(hab * this.TAXE * ((this.etat().taxe) || 1)) },
-      { k: 'eau', nom: "Eau payée par les habitants (" + Math.round(W.conso * hab) + " m³)", montant: Math.round(hab * W.conso * this.PRIX_EAU) },
+      { k: 'eau', nom: "Eau payée par les habitants (" + Math.round(W.conso * hab) + " m³)", montant: Math.round(hab * W.conso * this.PRIX_EAU * this.actives(extra).reduce((n, m) => n * (m.prixEau || 1), 1)) },
       { k: 'teom', nom: "Taxe d'enlèvement des ordures", montant: Math.round(hab * this.TEOM) }
     ];
     const recettes = recL.reduce((n, r) => n + r.montant, 0);
@@ -9349,6 +9349,7 @@ const Services = {
     // (v134) planter des arbres : dans les rues, sur la place, autour de l'école
     if(Mesures.prise('arbres') && !S.arbres){ S.arbres = 1; if(this.planter(50)) fait = true; }
     // (v134) la régie de l'eau : notre château d'eau et notre station d'épuration
+    if(Mesures.votee('epuration') && !S.epuration){ S.epuration = 1; if(this.poser('station_epuration', 2, 11, 24, this.chantier('epuration'))) fait = true; }
     if(Mesures.votee('regie') && !S.regie){
       S.regie = 1;
       if(this.poser('chateau', 1, 7, 18, this.chantier('regie'))) fait = true;
@@ -9628,31 +9629,19 @@ const Mesures = {
   // bat   : une construction ou des travaux ; payée au vote (caisse ou banque de l'État),
   //         chantier le lendemain, en service le surlendemain.
   LISTE: [
-    // --- l'eau : au départ, un réseau de 50 ans qui fuit (rendement 70 %)
-    { id: 'fuites', dom: 'eau', ico: '🎧', nom: 'Chercher les fuites',
-      txt: "Une équipe écoute le réseau la nuit, quand tout est calme, et répare les fuites qu'elle trouve. Sur un vieux réseau, c'est ce qui rapporte le plus vite.",
-      rend: 0.06, effet: { admin: 0.012 }, satisf: 0 },
-    { id: 'kits', dom: 'eau', ico: '🚿', nom: 'Des kits pour économiser l’eau',
-      txt: "La mairie distribue des mousseurs pour les robinets et des pommeaux de douche économes. Chaque foyer consomme un peu moins.",
-      conso: -0.05, effet: { admin: 0.003 }, satisf: 1 },
-    { id: 'pression', dom: 'eau', bat: true, ico: '🎛️', nom: 'Réguler la pression',
-      txt: "Des régulateurs baissent la pression la nuit, quand personne ne consomme : les vieilles conduites fuient moins et cassent moins.",
-      cout: 25000, rend: 0.04, satisf: 0 },
-    { id: 'secto', dom: 'eau', bat: true, ico: '📟', nom: 'Sectoriser le réseau',
-      txt: "Des compteurs sur les grandes conduites découpent le réseau en secteurs : on voit tout de suite où l'eau se perd.",
-      cout: 40000, rend: 0.04, effet: { admin: 0.002 }, satisf: 0 },
-    { id: 'telereleve', dom: 'eau', bat: true, ico: '📡', nom: 'Des compteurs à télérelève',
-      txt: "Chaque compteur envoie sa mesure tout seul. Une fuite chez un habitant se voit en quelques jours au lieu d'un an, et la facture est juste.",
-      cout: 90000, conso: -0.04, rend: 0.02, effet: { admin: 0.004 }, satisf: 1 },
-    { id: 'reseau1', dom: 'eau', bat: true, ico: '🚧', nom: 'Changer les conduites du vieux bourg',
-      txt: "Les plus vieilles canalisations, sous le centre : on ouvre les rues, on pose des conduites neuves. Cher, mais pour 60 ans, et finies les casses.",
-      cout: 240000, rend: 0.06, effet: { entretien: -0.01 }, satisf: -1 },
-    { id: 'reseau2', dom: 'eau', bat: true, ico: '🚧', nom: 'Changer les conduites des quartiers', requiert: 'reseau1',
-      txt: "La deuxième tranche : les conduites des quartiers autour du centre. Après ça, le réseau est presque neuf.",
-      cout: 200000, rend: 0.06, effet: { entretien: -0.01 }, satisf: -1 },
-    { id: 'regie', dom: 'eau', bat: true, ico: '🚰', nom: "Créer notre régie de l'eau",
-      txt: "La commune produit et distribue elle-même son eau : un château d'eau, une station d'épuration, une équipe. Gros investissement, mais produire son eau coûte bien moins cher que l'acheter à l'intercommunalité.",
-      cout: 600000, prix: 1.0, effet: { admin: 0.03 }, satisf: 2 },
+    // --- l'eau (v140) : au départ, un réseau de 50 ans qui fuit (rendement 70 %)
+    { id: 'tarif', dom: 'eau', ico: '📈', nom: "Une taxe sur l'eau progressive",
+      txt: "Plus on consomme, plus le mètre cube est cher : les premiers mètres cubes restent bon marché, les gros consommateurs paient davantage. Chacun fait attention… et certains râlent.",
+      conso: -0.08, prixEau: 1.12, satisf: -3 },
+    { id: 'piscines', dom: 'eau', ico: '🏊', nom: 'Interdire les piscines privées',
+      txt: "Le maire ne peut pas faire fermer les piscines qui existent : le règlement d'urbanisme interdit d'en construire de nouvelles, et un arrêté interdit de les remplir l'été. Moins d'eau consommée quand la ressource est au plus bas.",
+      conso: -0.04, satisf: -5 },
+    { id: 'reseau', dom: 'eau', bat: true, ico: '🚧', nom: "Rénover le réseau d'eau",
+      txt: "On remplace les conduites de 50 ans, rue par rue. Les fuites disparaissent presque : on achète beaucoup moins d'eau pour rien, et finies les casses à réparer.",
+      cout: 650000, rend: 0.20, effet: { entretien: -0.02 }, satisf: 1 },
+    { id: 'epuration', dom: 'eau', bat: true, ico: '🏭', nom: "Un centre d'épuration",
+      txt: "Notre propre station d'épuration : la commune traite elle-même ses eaux usées au lieu de payer l'intercommunalité pour le faire. Il faut une équipe pour la faire tourner.",
+      cout: 500000, effet: { eau: -0.08, admin: 0.02 }, satisf: 1 },
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'tri', dom: 'dechets', ico: '♻️', nom: "Envoyer nos recyclables au centre de tri de l'intercommunalité",
       txt: "Des bacs jaunes et des colonnes à verre dans les rues. Papiers, cartons, emballages, verre et métaux partent au centre de tri de l'intercommunalité : plus de taxe d'enfouissement, mais le tri se paie à la tonne.",
