@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v136</div>
+      <div class="menu-foot">Prototype · v137</div>
     </div>
   </div>
 
@@ -9633,26 +9633,6 @@ const Mesures = {
     { id: 'ressourcerie', dom: 'dechets', bat: true, ico: '🔧', nom: 'Une ressourcerie',
       txt: "Un atelier où l'on répare et revend ce qui serait parti à la poubelle : meubles, vélos, petit électroménager.",
       cout: 25000, reduit: { res: 0.03 }, effet: { admin: 0.02 }, satisf: 3 },
-    // --- l'environnement
-    { id: 'arbres', dom: 'env', bat: true, ico: '🌳', nom: 'Planter des arbres',
-      txt: "Une cinquantaine d'arbres dans les rues, sur la place et autour de l'école : de l'ombre l'été, des oiseaux, une ville plus agréable. Il faut ensuite les entretenir.",
-      cout: 15000, effet: { entretien: 0.01 }, satisf: 3 },
-    { id: 'led', dom: 'env', bat: true, ico: '💡', nom: "L'éclairage en LED",
-      txt: "Les lampadaires passent en LED : une lumière blanche, dirigée vers la chaussée, qui consomme environ trois fois moins. La facture d'électricité baisse.",
-      cout: 8000, effet: { elec: -0.04 }, satisf: 1 },
-    { id: 'zerophyto', dom: 'env', ico: '🐝', nom: 'Zéro pesticide',
-      txt: "Plus aucun pesticide dans les espaces publics : on désherbe à la main et on laisse pousser un peu. C'est la loi depuis 2017 pour les communes ; le cimetière et le stade l'ont rejointe en 2022.",
-      effet: { entretien: 0.008 }, satisf: 1 },
-    // --- le bonheur
-    { id: 'marche', dom: 'bonheur', ico: '🧺', nom: 'Un marché le samedi',
-      txt: "Des producteurs du coin sur la place chaque samedi matin. On s'y croise, on y parle : le bourg revit.",
-      effet: { admin: 0.006 }, satisf: 3 },
-    { id: 'fete', dom: 'bonheur', ico: '🎉', nom: 'La fête du village',
-      txt: "Un bal, un feu d'artifice, un repas dans la rue une fois par an. La commune paie l'orchestre et la sécurité.",
-      effet: { admin: 0.01 }, satisf: 4 },
-    { id: 'jeunes', dom: 'bonheur', ico: '⚽', nom: 'Des activités pour les jeunes',
-      txt: "Un animateur le mercredi et pendant les vacances : sport, ateliers, sorties. Les jeunes ne s'ennuient plus au bourg.",
-      effet: { admin: 0.02 }, satisf: 3 },
     // --- les impôts et les finances
     { id: 'taxe', dom: 'impots', taxe: true, ico: '🧾', nom: 'Le taux de la taxe foncière',
       txt: "La seule recette de la commune. La monter rapporte, mais les habitants le sentent ; la baisser fait plaisir, mais il faut pouvoir payer. Le nouveau taux s'applique le lendemain." },
@@ -9661,27 +9641,7 @@ const Mesures = {
     { id: 'subvention', dom: 'impots', ico: '📨', nom: 'Demander une subvention', subv: true,
       txt: "On envoie un dossier pour les constructions déjà lancées : l'agence de l'eau aide l'eau, le département l'environnement, la région l'énergie, l'État les déchets. La réponse arrive le lendemain matin." },
     { id: 'quartier', dom: 'impots', ico: '🏘️', nom: 'Agrandir la ville', quartier: true,
-      txt: "Des maisons de plus, tout autour de la ville : de nouveaux habitants, donc plus de taxe foncière. Chantier demain, livraison le surlendemain. Elle grandit toujours par l'extérieur, en prolongeant ses rues." },
-    // --- la décoration
-    { id: 'fleurir', dom: 'deco', ico: '🌷', nom: 'Fleurir la ville',
-      txt: "Des jardinières aux fenêtres de la mairie, des massifs sur la place et aux entrées du bourg. On peut viser le label « Villes et villages fleuris ».",
-      effet: { entretien: 0.012 }, satisf: 2 },
-    { id: 'noel', dom: 'deco', ico: '✨', nom: 'Les illuminations de Noël',
-      txt: "Des guirlandes dans la grande rue et un sapin sur la place, de fin novembre à début janvier.",
-      effet: { elec: 0.006, entretien: 0.004 }, satisf: 2 },
-    { id: 'mobilier', dom: 'deco', bat: true, ico: '🪑', nom: 'Des bancs et des fontaines',
-      txt: "Des bancs à l'ombre, une fontaine à boire sur la place, des corbeilles : de quoi s'arrêter en ville.",
-      cout: 12000, effet: { entretien: 0.004 }, satisf: 2 },
-    // --- la sécurité
-    { id: 'police', dom: 'securite', ico: '👮', nom: 'Une police municipale',
-      txt: "Deux agents de la commune, en plus de la gendarmerie : stationnement, sorties d'école, tranquillité la nuit.",
-      effet: { admin: 0.06 }, satisf: 2 },
-    { id: 'zone30', dom: 'securite', ico: '🚸', nom: 'Zone 30 dans les quartiers',
-      txt: "La vitesse limitée à 30 km/h dans les rues des quartiers, des panneaux et quelques plateaux. Moins d'accidents, moins de bruit.",
-      effet: { entretien: 0.003 }, satisf: 1 },
-    { id: 'extinction', dom: 'securite', ico: '🌙', nom: "Éteindre l'éclairage la nuit",
-      txt: "Les lampadaires des quartiers s'éteignent de 23 h à 5 h ; la grande rue reste éclairée. On économise et on voit les étoiles… mais certains n'aiment pas rentrer dans le noir.",
-      effet: { elec: -0.035 }, satisf: -1 }
+      txt: "Des maisons de plus, tout autour de la ville : de nouveaux habitants, donc plus de taxe foncière. Chantier demain, livraison le surlendemain. Elle grandit toujours par l'extérieur, en prolongeant ses rues." }
   ],
   // une mesure est en vigueur à partir de son jour d'entrée (le lendemain, ou le surlendemain pour une construction)
   REF: 0,
@@ -9901,7 +9861,7 @@ const Mesures = {
       const S = Subvention.etat(), E = Subvention.eligibles(), tot = E.reduce((n, x) => n + x.montant, 0);
       let corps, bout;
       if(S.dossier){ corps = `Le dossier est parti : ${S.dossier.ids.length} projet${S.dossier.ids.length > 1 ? 's' : ''}. La réponse arrive demain matin, avec le courrier du Trésor.`; bout = '<div class="soon">Dossier envoyé</div>'; }
-      else if(!E.length){ corps = m.txt + (S.faits.length ? ' Tous les projets votés ont déjà été aidés.' : " Lance d'abord une construction (arbres, LED, ressourcerie, régie de l'eau…)."); bout = '<div class="soon">Rien à demander pour l\'instant</div>'; }
+      else if(!E.length){ corps = m.txt + (S.faits.length ? ' Tous les projets votés ont déjà été aidés.' : " Lance d'abord une construction (ressourcerie, régie de l'eau…)."); bout = '<div class="soon">Rien à demander pour l\'instant</div>'; }
       else { corps = E.map(x => `${x.org} : <b>${Math.round(x.taux * 100)} %</b> de ${x.nom.toLowerCase()}, soit ${fmtMoneyShort(x.montant)}`).join('<br>'); bout = `<div class="go" data-subv="1">Envoyer le dossier · ${fmtMoneyShort(tot)} espérés</div>`; }
       return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${corps}</div>${bout}</div>`;
     }
@@ -9940,7 +9900,7 @@ const Mesures = {
         const i = this.IND[k] ? ind(this.IND[k])[0] : null;
         h += `<div class="bulle" data-vue="${k}"><div class="bi">${ico}</div><div class="bn">${nom}</div>
           ${i ? `<div class="bs" style="color:${col[i.c]}">${i.v}</div>` : ''}
-          <div class="bc">${n ? `${n} mesure${n > 1 ? 's' : ''} décidée${n > 1 ? 's' : ''}` : 'rien de décidé'}</div></div>`;
+          <div class="bc">${!M.length ? 'bientôt' : n ? `${n} mesure${n > 1 ? 's' : ''} décidée${n > 1 ? 's' : ''}` : 'rien de décidé'}</div></div>`;
       });
       h += '</div>';
     } else {
@@ -9957,7 +9917,7 @@ const Mesures = {
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
       if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe chaque jour dans le budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
       if(bats.length) h += `<h3>Les constructions</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Payées au lancement (avec la caisse, ou la banque de l'État) : chantier le lendemain, en service le surlendemain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
-      if(this.vue === 'securite') h += `<p style="margin-top:10px;font-size:12px;color:#6A7888;font-weight:700">🚒 La caserne des pompiers et 🚓 la gendarmerie veillent déjà sur le bourg.</p>`;
+      if(!M.length) h += `<p style="margin-top:14px;font-size:14px;color:#6A7888;font-weight:800;text-align:center">Rien pour l'instant.</p>`;
     }
     c.innerHTML = h;
   }
