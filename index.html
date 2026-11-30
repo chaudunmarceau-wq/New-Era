@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v143</div>
+      <div class="menu-foot">Prototype · v144</div>
     </div>
   </div>
 
@@ -9158,6 +9158,9 @@ const Budget = {
     const prix = regie ? regie.prix : E.prix;
     return { rend, conso, prix, regie: !!regie, coutHab: conso * prix / rend, fuite: 1 - rend };
   },
+  // (v144) la pollution de l'air, de 0 (air pur) à 100 (très polluée)
+  POLLUTION0: 8,
+  pollution(extra){ return Math.max(0, Math.min(100, Math.round(this.POLLUTION0 + this.actives(extra).reduce((n, m) => n + (m.pollution || 0), 0)))); },
   coef(k, extra){
     if(k === 'eau'){ let v = this.eau(extra).coutHab; this.actives(extra).forEach(m => { if(m.effet && m.effet.eau) v += m.effet.eau; }); return Math.max(0, v); }
     const P = this.POSTES.find(x => x.k === k);
@@ -9693,7 +9696,7 @@ const Mesures = {
       cout: 650000, rend: 0.20, effet: { entretien: -0.02 }, satisf: 1 },
     { id: 'epuration', dom: 'eau', bat: true, ico: '🏭', nom: "Un centre d'épuration",
       txt: "Notre propre station d'épuration : la commune traite elle-même ses eaux usées au lieu de payer l'intercommunalité pour le faire. Il faut une équipe pour la faire tourner.",
-      cout: 500000, effet: { eau: -0.08, admin: 0.02 }, satisf: 1 },
+      cout: 500000, effet: { eau: -0.08, admin: 0.02 }, pollution: 2, satisf: 1 },
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
       txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
@@ -9705,13 +9708,13 @@ const Mesures = {
       capte: { res: 1 }, canal: 'incin', satisf: 1 },
     { id: 'compostage', dom: 'dechets', bat: true, ico: '🌱', nom: 'Un centre de compostage',
       txt: "Notre plateforme de compostage, et un bac marron pour chaque foyer, ramassé chaque semaine : les restes de repas et les déchets verts deviennent un compost vendu aux agriculteurs.",
-      cout: 180000, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', effet: { collecte: 0.03, admin: 0.01 }, satisf: 2 },
+      cout: 180000, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3, satisf: 2 },
     { id: 'recyclage', dom: 'dechets', bat: true, ico: '🏭', nom: 'Un centre de recyclage',
       txt: "Notre propre centre de tri, avec ses bacs jaunes : la commune trie elle-même ses recyclables et revend les matières (papier, carton, verre, métaux). Il remplace le centre de tri de l'intercommunalité.",
       cout: 400000, capte: { rec: 0.75 }, canal: 'recy', remplace: 'tri', effet: { collecte: 0.03, admin: 0.02 }, satisf: 2 },
     { id: 'incinerateur', dom: 'dechets', bat: true, ico: '🏭', nom: 'Un incinérateur',
-      txt: "Notre propre usine d'incinération : nos résiduels et ceux des communes voisines (qui nous paient) y sont brûlés, et la chaleur est revendue. Très cher à construire. Il remplace l'incinérateur de l'intercommunalité.",
-      cout: 1200000, capte: { res: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, satisf: -1 }
+      txt: "Notre propre usine d'incinération : nos résiduels et ceux des communes voisines (qui nous paient) y sont brûlés, et la chaleur est revendue. Très cher à construire, et sa cheminée fume. Il remplace l'incinérateur de l'intercommunalité.",
+      cout: 1200000, capte: { res: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, pollution: 40, satisf: -6 }
   ],
   // une mesure est en vigueur à partir de son jour d'entrée (le lendemain, ou le surlendemain pour une construction)
   REF: 0,
@@ -9910,6 +9913,9 @@ const Mesures = {
           i: `${r < 80 ? 'un réseau de 50 ans : ' : ''}${100 - r} % de l'eau se perd en fuites · ${W.regie ? 'produite par notre régie' : "achetée à l'intercommunalité"} ${eur(B.lignes.find(l => l.k === 'eau').montant)}, payée par les habitants ${eur(B.recL.find(x => x.k === 'eau').montant)} par jour`,
           c: r < 78 ? 'mal' : r < 86 ? 'bof' : 'bien', j: (W.rend - 0.5) / 0.45 * 100 }; })(),
       { t: '🌳 Environnement', v: (Bio.LIBELLES && Bio.LIBELLES[bio - 1]) || '—', i: Mesures.prise('arbres') ? 'des arbres dans les rues, sur la place, à l\'école' : "presque pas d'arbres, des champs tout autour", c: bio >= 5 ? 'mal' : bio >= 3 ? 'bof' : 'bien' },
+      (() => { const p = Budget.pollution();
+        return { t: "🌫️ Pollution de l'air", v: p + ' %', i: p < 15 ? 'un air de campagne' : p < 35 ? "l'air se charge un peu" : p < 60 ? 'ça sent, les jours sans vent' : "l'air est irrespirable",
+          c: p < 15 ? 'bien' : p < 35 ? 'bof' : 'mal', j: Math.max(3, p) }; })(),
       { t: '🌊 Risques', v: 'Non protégée', i: 'rien contre les crues ni la sécheresse', c: 'mal' }
     ];
     this._L = L;
@@ -9976,6 +9982,7 @@ const Mesures = {
     if(m.capte || m.reduit || m.bascule){ const avant = Budget.enfouis(), apres = Budget.enfouis(m.id); if(!pris && avant - apres > 0.001) effet.push(`−${Math.round((avant - apres) * 100)} points de déchets enfouis`); }
     if(m.rend && !pris){ const a = Budget.eau(), b = Budget.eau(m.id); if(b.rend > a.rend) effet.push(`rendement ${Math.round(a.rend * 100)} → ${Math.round(b.rend * 100)} %`); }
     if(m.conso && !pris) effet.push(`−${Math.round(-m.conso * 100)} % d'eau consommée`);
+    if(m.pollution && !pris) effet.push(`+${m.pollution} points de pollution de l'air`);
     if(m.remplace && !pris) effet.push(`remplace : ${this.de(m.remplace).nom.toLowerCase()}`);
     if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
     if(!pris && Math.abs(g) >= 1) effet.push(`${g >= 0 ? '+' : '−'}${eur(Math.abs(g))} par jour`);
@@ -10001,7 +10008,7 @@ const Mesures = {
     if(!this.vue || !this.DOMAINES[this.vue]){
       this.vue = null;
       if(T) T.textContent = '🏛️ Gestion de la ville';
-      h = `<div class="mz-ind">${this.indHTML(L.filter(x => /Finances|Satisfaction|Habitants/.test(x.t)))}</div><div class="mz-bulles">`;
+      h = `<div class="mz-ind">${this.indHTML(L.filter(x => /Finances|Satisfaction|Habitants|Pollution/.test(x.t)))}</div><div class="mz-bulles">`;
       Object.entries(this.DOMAINES).forEach(([k, [ico, nom]]) => {
         const M = this.LISTE.filter(m => m.dom === k);
         const n = M.filter(m => this.votee(m.id) && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe).length;
@@ -10020,6 +10027,7 @@ const Mesures = {
       const autres = M.filter(m => m.emprunt || m.subv || m.taxe || m.prixTaxe);
       const I = this.IND[this.vue] ? ind(this.IND[this.vue]) : [];
       if(this.vue === 'env') I.push(...ind('Risques'));
+      if(this.vue === 'dechets') I.push(...ind('Pollution'));
       h = `<div class="mz-retour" data-vue="">‹ Gestion de la ville</div>`;
       if(I.length) h += `<div class="mz-ind" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${this.indHTML(I)}</div>`;
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
@@ -14337,13 +14345,16 @@ const Matin = {
     }
     const Qc = Quartier.enCours();
     if(Qc) L.push({ t: `Les ${Qc.maisons} maisons votées seront prêtes ${Quartier.quand(Qc.fin)}.`, vue: [Qc.u, Qc.v], z: 1.3 });
-    // un conseil
-    const enf = Budget.enfouis(), C = [];
-    if(enf > 0.9) C.push("Nos déchets partent encore presque tous à l'enfouissement, et c'est très taxé : le tri sélectif ou des composteurs nous feraient économiser.");
-    else if(enf > 0.1) C.push(`On enfouit encore ${Math.round(enf * 100)} % de nos déchets ; l'État en exige 10 % au plus.`);
-    const sat = Math.round(Budget.etat().satisf || 42);
-    if(sat < 45) C.push('Les habitants attendent du changement : chaque mesure compte.');
-    L.push({ t: (C.length ? C.slice(0, 2).join(' ') + ' ' : '') + (h < 18 ? 'Bonne journée, Maire !' : 'Bonne soirée, Maire !'), vue: coeur, z: 1.0 });
+    // (v144) ce qui a changé cette nuit, ce qui est en chantier : des faits, pas de conseils
+    const vig = [].concat(...lettres.map(l => l.vigueur || []));
+    if(vig.length) L.push({ t: 'Depuis ce matin : ' + vig.map(x => x[0].replace(/^\S+\s/, '') + ' (' + x[1] + ')').join(', ') + '.', vue: coeur, z: 1.3 });
+    const ch = Object.entries(Budget.etat().mesures).filter(([id, r]) => r.chantier && Date.now() >= r.chantier && Date.now() < r.debut).map(([id]) => Mesures.de(id)).filter(Boolean);
+    if(ch.length) L.push({ t: 'En chantier aujourd\'hui : ' + ch.map(x => x.nom.toLowerCase()).join(', ') + '. Ce sera en service demain.', vue: coeur, z: 1.3 });
+    const sat = Math.round(Budget.etat().satisf || 42), pol = Budget.pollution();
+    const dit = [];
+    if(sat < 40) dit.push('Les habitants grognent.'); else if(sat > 65) dit.push('Les habitants ont le sourire.');
+    if(pol >= 40) dit.push("L'air sent mauvais, on me le dit partout.");
+    L.push({ t: (dit.length ? dit.join(' ') + ' ' : '') + (h < 18 ? 'Bonne journée, Maire !' : 'Bonne soirée, Maire !'), vue: coeur, z: 1.0 });
     return L;
   },
   // la nuit laisse une note ; elle reste jusqu'à ce qu'on ait écouté l'adjoint
@@ -24516,9 +24527,10 @@ const DIALOGUE = {
   get mesures(){ const v = (game && game.cityName) || 'la commune'; return [
     `Voici ${v}, ${typeof Maire !== 'undefined' ? Maire.titre() : 'Maire'} : un peu plus de mille habitants, la grande rue, la place de la mairie, l'école et nos commerces.`,
     "Je ne vais pas te mentir : l'ancienne équipe a laissé filer beaucoup de choses.",
-    "Les déchets ? Le camion passe ramasser les ordures, et c'est tout : pas de tri, pas de compost. L'eau potable, c'est l'intercommunalité qui nous la vend : on paie, et on n'a rien à dire.",
-    "Et regarde autour de toi : presque pas un arbre en ville, pas un parc, et rien que des champs tout autour.",
-    "C'est pour tout ça que les habitants t'ont élu. À toi de prendre les mesures pour redonner vie à la commune !"
+    "L'eau d'abord : nos conduites ont cinquante ans. On achète l'eau à l'intercommunalité… et une bonne partie se perd en route.",
+    "Les déchets : le camion passe chaque matin, ramasse tout, et tout part à l'enfouissement. L'État, lui, voudrait qu'on n'en enfouisse presque plus.",
+    "Quant aux comptes, ils tiennent tout juste : chaque soir, on finit à zéro ou presque.",
+    "Tout se décide en bas à droite, dans la gestion de la ville. À toi de voir ce qui est bon pour la commune."
   ]; },
   // (la rue, le courant, l'eau, les ouvriers, le courrier : les premiers objectifs
   //  les font faire, un par un — inutile de les réciter d'abord)
