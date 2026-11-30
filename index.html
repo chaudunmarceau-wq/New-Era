@@ -10054,7 +10054,7 @@ const Mesures = {
       if(I.length) h += `<div class="mz-ind" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${this.indHTML(I)}</div>`;
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
       if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe chaque jour dans le budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
-      if(bats.length) h += `<h3>Les constructions</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Payées au lancement (avec la caisse, ou la banque de l'État) : chantier le lendemain, en service le surlendemain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
+      if(bats.length) h += `<h3>Les constructions</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Payées au lancement : chantier le lendemain, en service le surlendemain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
       if(!M.length && this.vue !== 'air') h += `<p style="margin-top:14px;font-size:14px;color:#6A7888;font-weight:800;text-align:center">Rien pour l'instant.</p>`;
     }
     c.innerHTML = h;
