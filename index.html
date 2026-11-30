@@ -2839,7 +2839,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v140</div>
+      <div class="menu-foot">Prototype · v141</div>
     </div>
   </div>
 
@@ -9013,6 +9013,10 @@ const Budget = {
   TAXE: 1.4,              // (v138) taxe foncière, €/habitant/jour
   PRIX_EAU: 2.67,         // prix de l'eau facturé aux habitants, €/m³
   TEOM: 0.70,             // taxe d'enlèvement des ordures ménagères, €/habitant/jour
+  CRAN: { eau: 0.10, teom: 0.05 },   // (v141) un cran de − ou de +
+  crans(k, prochain){ const g = this.etat(), T = (prochain && g.tarifsProchain) || g.tarifs || {}; return T[k] || 0; },
+  prixEau(prochain){ return this.PRIX_EAU + this.CRAN.eau * this.crans('eau', prochain); },
+  teom(prochain){ return this.TEOM + this.CRAN.teom * this.crans('teom', prochain); },
   POSTES: [
     { k: 'admin',     nom: "Administratif (mairie, école)",          v: 1.0 },
     { k: 'eau',       nom: "Eau potable : redevance à l'intercommunalité", v: 0.4 },
@@ -9156,8 +9160,8 @@ const Budget = {
     const W = this.eau(extra);
     const recL = [
       { k: 'tf', nom: 'Taxe foncière', montant: Math.round(hab * this.TAXE * ((this.etat().taxe) || 1)) },
-      { k: 'eau', nom: "Eau payée par les habitants (" + Math.round(W.conso * hab) + " m³)", montant: Math.round(hab * W.conso * this.PRIX_EAU * this.actives(extra).reduce((n, m) => n * (m.prixEau || 1), 1)) },
-      { k: 'teom', nom: "Taxe d'enlèvement des ordures", montant: Math.round(hab * this.TEOM) }
+      { k: 'eau', nom: "Eau payée par les habitants (" + Math.round(W.conso * hab) + " m³)", montant: Math.round(hab * W.conso * this.prixEau() * this.actives(extra).reduce((n, m) => n * (m.prixEau || 1), 1)) },
+      { k: 'teom', nom: "Taxe d'enlèvement des ordures", montant: Math.round(hab * this.teom()) }
     ];
     const recettes = recL.reduce((n, r) => n + r.montant, 0);
     const regie = typeof Mesures !== 'undefined' && this.eau(extra).regie;
@@ -9630,6 +9634,8 @@ const Mesures = {
   //         chantier le lendemain, en service le surlendemain.
   LISTE: [
     // --- l'eau (v140) : au départ, un réseau de 50 ans qui fuit (rendement 70 %)
+    { id: 'prix_eau', dom: 'eau', prixTaxe: 'eau', ico: '💶', nom: "Le prix de l'eau",
+      txt: "Ce que paient les habitants pour chaque mètre cube. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau prix s'applique le lendemain." },
     { id: 'tarif', dom: 'eau', ico: '📈', nom: "Une taxe sur l'eau progressive",
       txt: "Plus on consomme, plus le mètre cube est cher : les premiers mètres cubes restent bon marché, les gros consommateurs paient davantage. Chacun fait attention… et certains râlent.",
       conso: -0.08, prixEau: 1.12, satisf: -3 },
@@ -9643,6 +9649,8 @@ const Mesures = {
       txt: "Notre propre station d'épuration : la commune traite elle-même ses eaux usées au lieu de payer l'intercommunalité pour le faire. Il faut une équipe pour la faire tourner.",
       cout: 500000, effet: { eau: -0.08, admin: 0.02 }, satisf: 1 },
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
+    { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
+      txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
     { id: 'tri', dom: 'dechets', ico: '♻️', nom: "Envoyer nos recyclables au centre de tri de l'intercommunalité",
       txt: "Des bacs jaunes et des colonnes à verre dans les rues. Papiers, cartons, emballages, verre et métaux partent au centre de tri de l'intercommunalité : plus de taxe d'enfouissement, mais le tri se paie à la tonne.",
       capte: { rec: 0.7 }, canal: 'tri', effet: { collecte: 0.03 }, satisf: 3 },
@@ -9716,6 +9724,16 @@ const Mesures = {
     UI.toast(t === (g.taxe || 1) ? 'Le taux reste le même.' : `🧾 Nouveau taux voté : ${Math.round(t * 100)} % du taux de départ, dès demain.`);
     SaveSystem.saveCurrent(); this.rendre();
   },
+  // (v141) − ou + sur le prix de l'eau ou la taxe des ordures : pour demain
+  cran(k, d){
+    const g = Budget.etat();
+    const T = g.tarifsProchain = g.tarifsProchain || Object.assign({}, g.tarifs || {});
+    const v = Math.max(-10, Math.min(10, (T[k] || 0) + d));
+    if(v === (T[k] || 0)) return;
+    T[k] = v;
+    if(typeof Son !== 'undefined') Son.joue('pose');
+    SaveSystem.saveCurrent(); UI.refreshHud(); this.rendre();
+  },
   // la nuit : ce qui entre en vigueur, et le nouveau taux de taxe
   nuit(M){
     const g = Budget.etat(), out = [];
@@ -9734,6 +9752,18 @@ const Mesures = {
       out.push(['🧾 Taxe foncière', `${Math.round(apres * 100)} % du taux de départ`]);
     }
     delete g.taxeProchain;
+    if(g.tarifsProchain){
+      const avant = g.tarifs || {}, apres = g.tarifsProchain;
+      ['eau', 'teom'].forEach(k => {
+        const d = (apres[k] || 0) - (avant[k] || 0);
+        if(!d) return;
+        g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) - 2 * d));
+        out.push(k === 'eau' ? ["💶 Prix de l'eau", `${(Budget.PRIX_EAU + Budget.CRAN.eau * (apres[k] || 0)).toFixed(2).replace('.', ',')} € le m³ (${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur)`]
+                             : ["💶 Taxe des ordures", `${(Budget.TEOM + Budget.CRAN.teom * (apres[k] || 0)).toFixed(2).replace('.', ',')} € par habitant et par jour (${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur)`]);
+      });
+      g.tarifs = Object.assign({}, apres);
+      delete g.tarifsProchain;
+    }
     return out;
   },
   el(){
@@ -9795,6 +9825,8 @@ const Mesures = {
       if(qz) Quartier.lancer(qz.dataset.quartier, Quartier.choix);
       const vu = ev.target.closest('[data-vue]');
       if(vu){ this.vue = vu.dataset.vue || null; this.rendre(); c0.scrollTop = 0; if(typeof Son !== 'undefined') Son.joue('clic'); return; }
+      const cr = ev.target.closest('[data-cran]');
+      if(cr){ const [k, d] = cr.dataset.cran.split('|'); this.cran(k, +d); return; }
       const tx = ev.target.closest('[data-taux]');
       if(tx){ this.changerTaux(+tx.dataset.taux); return; }
       const tz = ev.target.closest('[data-taille]');
@@ -9866,6 +9898,16 @@ const Mesures = {
       const bts = [50000, 100000, 200000].map(v => `<div class="go${Budget.peutEmprunter(v) ? '' : ' off'}" data-emprunt="${v}">${fmtMoneyShort(v)}</div>`).join('');
       return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e" style="color:${d >= pl ? '#C2453F' : '#46566A'}">Reste à rembourser : ${fmtMoneyShort(d)} sur ${fmtMoneyShort(pl)} possibles. La banque prête jusqu'à 12 ans d'épargne : la commune met de côté ${fmtMoneyShort(Math.max(0, Budget.epargneAn()))} par an${Budget.epargneJour() <= 0 ? ', donc rien pour l\'instant' : ''}.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">${bts}</div></div>`;
     }
+    if(m.prixTaxe){
+      const k = m.prixTaxe, auj = Budget.crans(k), dem = Budget.crans(k, true), hab = game.population;
+      const val = c => k === 'eau' ? (Budget.PRIX_EAU + Budget.CRAN.eau * c) : (Budget.TEOM + Budget.CRAN.teom * c);
+      const fmt = c => val(c).toFixed(2).replace('.', ',') + (k === 'eau' ? ' € le m³' : ' € par habitant et par jour');
+      const rec = c => Math.round(k === 'eau' ? hab * Budget.eau().conso * val(c) : hab * val(c));
+      const d = dem - auj;
+      return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div>
+        <div class="e">Aujourd'hui : ${fmt(auj)} · ${eur(rec(auj))} par jour${d ? `<br>Demain : ${fmt(dem)} · ${eur(rec(dem))} par jour · ${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur` : ''}</div>
+        <div class="taux" style="align-items:center"><span data-cran="${k}|-1" style="font-size:18px;padding:4px 16px">−</span><b style="min-width:64px;text-align:center">${val(dem).toFixed(2).replace('.', ',')} €</b><span data-cran="${k}|1" style="font-size:18px;padding:4px 16px">+</span></div></div>`;
+    }
     if(m.taxe){
       const G = Budget.etat(), t = G.taxe || 1, nx = G.taxeProchain;
       const rec = t2 => Math.round(game.population * Budget.TAXE * t2);
@@ -9891,7 +9933,7 @@ const Mesures = {
     if(m.remplace && !pris) effet.push(`remplace : ${this.de(m.remplace).nom.toLowerCase()}`);
     if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
     if(!pris && Math.abs(g) >= 1) effet.push(`${g >= 0 ? '+' : '−'}${eur(Math.abs(g))} par jour`);
-    if(m.satisf) effet.push(`+${m.satisf} % de satisfaction`);
+    if(m.satisf) effet.push(`${m.satisf > 0 ? '+' : '−'}${Math.abs(m.satisf)} % de satisfaction`);
     const r = Budget.etat().mesures[m.id], emp = m.bat ? Budget.aEmprunter(m.cout) : 0;
     const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
     const bout = pris ? `<div class="ok">✓ ${m.bat ? 'En service' : 'En vigueur'}</div>`
@@ -9916,7 +9958,7 @@ const Mesures = {
       h = `<div class="mz-ind">${this.indHTML(L.filter(x => /Finances|Satisfaction|Habitants/.test(x.t)))}</div><div class="mz-bulles">`;
       Object.entries(this.DOMAINES).forEach(([k, [ico, nom]]) => {
         const M = this.LISTE.filter(m => m.dom === k);
-        const n = M.filter(m => this.votee(m.id) && !m.emprunt && !m.subv && !m.quartier && !m.taxe).length;
+        const n = M.filter(m => this.votee(m.id) && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe).length;
         const i = this.IND[k] ? ind(this.IND[k])[0] : null;
         h += `<div class="bulle" data-vue="${k}"><div class="bi">${ico}</div><div class="bn">${nom}</div>
           ${i ? `<div class="bs" style="color:${col[i.c]}">${i.v}</div>` : ''}
@@ -9927,9 +9969,9 @@ const Mesures = {
       const [ico, nom] = this.DOMAINES[this.vue];
       if(T) T.textContent = ico + ' ' + nom;
       const M = this.LISTE.filter(m => m.dom === this.vue);
-      const normes = M.filter(m => !m.bat && !m.emprunt && !m.subv && !m.quartier && !m.taxe);
+      const normes = M.filter(m => !m.bat && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe);
       const bats = M.filter(m => m.bat || m.quartier);
-      const autres = M.filter(m => m.emprunt || m.subv || m.taxe);
+      const autres = M.filter(m => m.emprunt || m.subv || m.taxe || m.prixTaxe);
       const I = this.IND[this.vue] ? ind(this.IND[this.vue]) : [];
       if(this.vue === 'env') I.push(...ind('Risques'));
       h = `<div class="mz-retour" data-vue="">‹ Gestion de la ville</div>`;

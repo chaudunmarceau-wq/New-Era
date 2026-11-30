@@ -1,5 +1,5 @@
-// NEW ERA v140 — hors ligne
-const CACHE = 'new-era-v140';
+// NEW ERA v141 — hors ligne
+const CACHE = 'new-era-v141';
 const BASE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));
