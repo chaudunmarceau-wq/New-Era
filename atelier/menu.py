@@ -111,11 +111,11 @@ for i in range(16):
 # au sud de la rivière, quelques fermes
 for i, (x, y) in enumerate([(-24, -14), (-15, -16), (8, -10), (16, -8), (24, -6)]):
     lots.append(('SF%d' % i, x, y, 4.2, 3.0, 2.0, random.uniform(-0.3, 0.3)))
-haie = M('Haie', '4E9145', 0.12)
+haie = M('Haie', '6DB35C', 0.12)
 for nom, x, y, w, d, h, rz in lots:
     maison(nom, x, y, w, d, h, rz, etages=2 if h > 2.2 else 1)
-    if nom.startswith(('MS', 'MN', 'MF')):
-        sgn = 1 if abs(rz) < 0.1 else -1
+    if nom.startswith(('MS', 'MN')):
+        sgn = -1 if y < 6 else 1
         K.box(nom + '_haie', w + 1.0, 0.35, 0.45, x, y + sgn * (d / 2 + 2.0), 0, haie, bev=0.12)
         for s2 in (-1, 1): K.box(nom + '_haieC%d' % s2, 0.35, 2.0, 0.45, x + s2 * (w / 2 + 0.5), y + sgn * (d / 2 + 1.0), 0, haie, bev=0.12)
 
@@ -179,8 +179,8 @@ for i, (x, c) in enumerate([(-14, 0), (-1, 1), (17, 2), (27, 3)]):
 # ------------------------------------------------------------------ caméra, lumière, ciel
 cam_d = bpy.data.cameras.new('CAM_Menu'); cam = bpy.data.objects.new('CAM_Menu', cam_d); K.COL.objects.link(cam)
 cam_d.lens = 32; cam_d.sensor_width = 36
-cam.location = (-16, -30, 26)
-cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = (Vector((0, 10, 0)) - cam.location).to_track_quat('-Z', 'Y')
+cam.location = (-20, -38, 34)
+cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = (Vector((1, 10, 0)) - cam.location).to_track_quat('-Z', 'Y')
 sc.camera = cam
 sun_d = bpy.data.lights.new('LGT_Soleil', 'SUN'); sun = bpy.data.objects.new('LGT_Soleil', sun_d); K.COL.objects.link(sun)
 sun_d.energy = 4.0; sun_d.angle = math.radians(3); sun_d.color = (1.0, 0.95, 0.85)
