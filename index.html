@@ -2842,7 +2842,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v146</div>
+      <div class="menu-foot">Prototype · v147</div>
     </div>
   </div>
 
@@ -3068,18 +3068,8 @@ body{ color:var(--ne-ardoise); }
       </div>
       <div class="opt-row">
         <div class="opt-label">
-          <div class="opt-name">Musique</div>
-          <div class="opt-desc">Une ambiance douce, jouée en direct. Sur iPhone, le bouton silencieux coupe aussi le son du jeu.</div>
-          <div class="opt-slider">
-            <input type="range" id="opt-musique" min="0" max="100" step="5" value="50">
-            <span class="opt-val" id="opt-musique-val">50 %</span>
-          </div>
-        </div>
-      </div>
-      <div class="opt-row">
-        <div class="opt-label">
           <div class="opt-name">Bruitages</div>
-          <div class="opt-desc">Clics, chantiers, pièces, oiseaux.</div>
+          <div class="opt-desc">Clics, chantiers, voitures, oiseaux. Sur iPhone, le bouton silencieux coupe aussi le son du jeu.</div>
           <div class="opt-slider">
             <input type="range" id="opt-effets" min="0" max="100" step="5" value="70">
             <span class="opt-val" id="opt-effets-val">70 %</span>
@@ -25385,6 +25375,17 @@ const AmbianceSaison = {
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 1.4); g.gain.linearRampToValueAtTime(0.0001, t + 3.8);
     s.connect(bp); bp.connect(g); g.connect(A); s.start(t); s.stop(t + 4);
   },
+  voiture(t){
+    const c = Son.ctx, A = Son.bus.ambiance, d = 2.6 + Math.random() * 1.4, f0 = 70 + Math.random() * 30;
+    const s = this.bruitLoop(), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(500, t); bp.frequency.linearRampToValueAtTime(1100, t + d * 0.5); bp.frequency.linearRampToValueAtTime(420, t + d);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.045, t + d * 0.5); g.gain.linearRampToValueAtTime(0.0001, t + d);
+    s.connect(bp); bp.connect(g); g.connect(A); s.start(t); s.stop(t + d + 0.05);
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 1.06, t); o.frequency.linearRampToValueAtTime(f0 * 0.94, t + d);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+    const go = c.createGain(); go.gain.setValueAtTime(0.0001, t); go.gain.linearRampToValueAtTime(0.03, t + d * 0.5); go.gain.linearRampToValueAtTime(0.0001, t + d);
+    o.connect(lp); lp.connect(go); go.connect(A); o.start(t); o.stop(t + d + 0.05);
+  },
   pluie(on){
     const c = Son.ctx;
     if(on && !this.pluieSrc){
@@ -25409,6 +25410,9 @@ const AmbianceSaison = {
     this.prochain = now + 5000 + Math.random() * 9000;
     const sn = Saison.nom(), h = typeof Ciel !== 'undefined' && Ciel.force != null ? Ciel.force : new Date().getHours(), jour = h >= 7 && h < 20;
     const t = Son.ctx.currentTime + 0.1, r = Math.random();
+    // (v147) une voiture passe de temps en temps (plus souvent le jour) ; la nuit, les grillons
+    if(Math.random() < (jour ? 0.45 : 0.15)) this.voiture(t + Math.random() * 2);
+    if(!jour){ if(sn !== 'Hiver' && r < 0.5) Son.grillon(t); return; }
     if(sn === 'Printemps'){ if(jour && r < 0.6) { Son.oiseau(t); if(r < 0.3) Son.oiseau(t + 0.7); } }
     else if(sn === 'Été'){ if(jour && h >= 12 && h < 20 && r < 0.5) this.cigale(t); else if(jour && r < 0.75) Son.oiseau(t); }
     else if(sn === 'Automne'){ if(r < 0.35) this.vent(t, 1); else if(jour && r < 0.5) Son.oiseau(t); }
@@ -26835,7 +26839,7 @@ const Son = {
   // l'eau, une demi-seconde d'avance.
   epopee(hors){
     const c = Son.ctx;
-    if(!c) return 0;
+    if(!c || !hors) return 0;          // (v147) la cinématique se joue sans musique
     clearInterval(Son.minuteur); Son.musiqueEnCours = false;       // la musique d'ambiance se tait
     Son.finEpopee(true, true);
     const ev = Son.partition();
@@ -26908,7 +26912,9 @@ const Son = {
   nuit(){ try{ return typeof Ciel !== 'undefined' ? Ciel.nuit() : 0; }catch(err){ return 0; } },
   hasard(){ Son.seed = (Son.seed * 16807) % 2147483647; return (Son.seed - 1) / 2147483646; },
   lancerMusique(){
-    if(!Son.ctx || Son.musiqueEnCours) return;
+    // (v147) plus de musique : seulement des bruitages et l'ambiance (oiseaux, voitures, grillons)
+    Son.musiqueEnCours = true; return;
+    if(!Son.ctx) return;
     Son.musiqueEnCours = true;
     Son.pas = 0;
     Son.prochain = Son.ctx.currentTime + 0.15;
@@ -30267,7 +30273,7 @@ const chromeSlider = document.getElementById('opt-chrome');
 if(chromeSlider) chromeSlider.addEventListener('input', ev => Chrome.set(+ev.target.value));
 Chrome.load();
 // les deux volumes, musique et bruitages
-[['opt-musique', 'musique'], ['opt-effets', 'effets']].forEach(([id, k]) => {
+[['opt-effets', 'effets']].forEach(([id, k]) => {
   const sl = document.getElementById(id), lab = document.getElementById(id + '-val');
   if(!sl) return;
   sl.value = Math.round(Son.vol[k] * 100);
