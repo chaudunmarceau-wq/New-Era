@@ -2842,7 +2842,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v150</div>
+      <div class="menu-foot">Prototype · v151</div>
     </div>
   </div>
 
@@ -22360,7 +22360,51 @@ const MenuScene = {
   // La ville-vitrine : une avenue, un boulevard qui la croise, et autour du
   // carrefour quatre quartiers de la ville de demain, puis ses monuments.
   // (v125 : les anciennes maisons des thèmes prennent les modèles Blender)
+  // (v151) le fond du menu, c'est notre ville : la partie en cours, sinon la dernière sauvegarde,
+  // sinon la commune de départ telle qu'on la trouve en arrivant (même carte pour tout le monde)
+  ville: null, cleVille: '',
+  prendre(d){
+    const cle = d ? (d === game ? 'jeu' : 'sauve-' + (d.updatedAt || 0)) : 'neuve';
+    if(cle === this.cleVille && this.state) return;
+    this.cleVille = cle; this.monde = null; this.ready = false;
+    this.ville = d || null;
+  },
+  neuve(){
+    const keepG = game, keepW = world;
+    let st = null, monde = null;
+    try{
+      game = newGameState('Ma commune', 'Le Maire', 'plaine', 0, 'fr');
+      game.riviere = 2;
+      World.build(game.seed, game.buildings, game.cleared, game.planted);
+      try{ poserArriveeCourant(); poserLigneDepart(); }catch(e){}
+      try{ Terrain.init(); }catch(e){}
+      game.mesures = 1;
+      VilleBase.batir();
+      try{ Champs.init(); }catch(e){}
+      try{ VilleBase.campagne(); }catch(e){}
+      try{ if(typeof Services !== 'undefined') Services.maj(); }catch(e){}
+      World.build(game.seed, game.buildings, game.cleared, game.planted);
+      st = game; monde = world;
+    }catch(e){ st = null; }
+    finally{ game = keepG; world = keepW; try{ MacroTexture.prendre(world); }catch(e){} }
+    if(st){ st.camera = { x:0, y:0, scale:1 }; this.monde = monde; }
+    return st;
+  },
   build(){
+    const d = this.ville;
+    if(d && d === game) return game;
+    if(d) return JSON.parse(JSON.stringify(d));
+    return this.neuve() || this.buildDemo();
+  },
+  // le centre du cadrage : la mairie de la ville, sinon le milieu de ce qui est bâti
+  centre(st){
+    const m = st.buildings.find(b => b.type === 'mairie' || (CONFIG.buildings[b.type] || {}).kind === 'mairie');
+    if(m) return [m.u, m.v];
+    const B = st.buildings.filter(b => (CONFIG.buildings[b.type] || {}).kind !== 'road');
+    if(!B.length) return this.CENTRE;
+    return [B.reduce((n, b) => n + b.u, 0) / B.length, B.reduce((n, b) => n + b.v, 0) / B.length];
+  },
+  buildDemo(){
     const S = 40;
     const st = {
       slot: 0, cityName: 'Aurora', mapType: 'plaine', mapSize: S, theme: 'fr',
@@ -22440,6 +22484,7 @@ const MenuScene = {
     this.canvas = host;
     this.ctx = host.getContext('2d');
     this.state = this.build();
+    this.centreVille = this.state ? this.centre(this.state) : this.CENTRE;
     this.ready = true;
     return true;
   },
@@ -22457,15 +22502,20 @@ const MenuScene = {
     }
     const keepGame = game, keepWorld = world, keepDpr = DPR;
     try{
+      const live = this.state === keepGame;
+      const camJeu = live ? Object.assign({}, keepGame.camera) : null;
       game = this.state;
       CONFIG.mapSize = game.mapSize;
-      // (le monde du menu se bâtit une fois : avant, on le refaisait à chaque image)
-      if(!this.monde){ World.build(game.seed, game.buildings, game.cleared, game.planted); this.monde = world; }
+      // (le monde du menu se bâtit une fois : avant, on le refaisait à chaque image ; la partie en cours garde le sien)
+      if(live) world = keepWorld;
+      else if(!this.monde){ World.build(game.seed, game.buildings, game.cleared, game.planted); this.monde = world; }
       else { world = this.monde; MacroTexture.prendre(world); }
+      this._camJeu = camJeu;
       // cadrage : une vue large de la vallée, la ville au milieu, l'eau en bas
       const scale = Math.max(0.62, Math.min(1.25, W / 520)) * this.RECUL;
       game.camera.scale = scale;
-      const w = uvToWorld(this.CENTRE[0], this.CENTRE[1]);
+      const ctr = this.centreVille || this.CENTRE;
+      const w = uvToWorld(ctr[0], ctr[1]);
       game.camera.x = W/2 - w.x*scale;
       game.camera.y = H*0.46 - w.y*scale;
       DPR = dpr;
@@ -22480,6 +22530,7 @@ const MenuScene = {
     }catch(e){
       this.ready = false; this.monde = null;
     }finally{
+      if(this._camJeu && keepGame){ keepGame.camera = this._camJeu; this._camJeu = null; }
       game = keepGame; world = keepWorld; DPR = keepDpr;
       MacroTexture.prendre(world);
       Rendu3D.kForce = 0; Rendu3D.parLots = 0;
@@ -22674,7 +22725,7 @@ const Cine = {
   // ---- le scénario ----------------------------------------------------------
   // La ville du menu, dont chaque pièce reçoit sa date d'apparition.
   preparer(){
-    const st = MenuScene.build();
+    const st = MenuScene.buildDemo();
     const tout = st.buildings;
     const T0 = { jp: 13.33, en: 18.33, gr: 23.33, fr: 28.33 };
     const MERVEILLES = { pagode: 14.17, big_ben: 22.5, parthenon: 25.83, statue_liberte: 33.6,
@@ -29029,6 +29080,7 @@ const Partie = {
     const sous = document.getElementById('menu-ville');
     if(!jouer) return;
     const d = (game && game.slot) ? game : await this.chercher();
+    try{ MenuScene.prendre(d); }catch(e){}
     jouer.textContent = d ? 'Continuer' : 'Jouer';
     if(neuf){ neuf.hidden = !d; neuf.dataset.armed = ''; neuf.querySelector('span').textContent = 'Nouvelle ville'; }
     if(sous){
