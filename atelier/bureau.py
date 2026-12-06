@@ -199,12 +199,15 @@ for r in range(4):
         tilt = 0.0 if random.random() > 0.1 else 0.18
         boite('Livre%d_%.2f' % (r, x), (x + w / 2, YB - 0.5, z0 + h / 2), (w, 0.3, h), random.choice(livres), 0.004, rot=(0, tilt, 0))
         x += w + 0.008
-# portrait officiel encadré (au-dessus, entre bibliothèque et fenêtre)
-boite('CadrePortrait', (-2.2, YB - 0.04, 2.2), (0.95, 0.06, 1.15), cadre, 0.02)
-boite('Toile', (-2.2, YB - 0.075, 2.2), (0.78, 0.02, 0.98), M('Toile', 'C9D9E6', 0.06), 0)
-sphere('PortraitTete', (-2.2, YB - 0.09, 2.35), 0.16, M('Peau', 'F0C9A6', 0.05), s=(1, 0.2, 1.15))
-boite('PortraitBuste', (-2.2, YB - 0.09, 1.92), (0.5, 0.03, 0.4), bleuFR, 0.03)
-boite('PortraitEcharpe', (-2.15, YB - 0.105, 1.95), (0.08, 0.02, 0.45), rougeFR, 0, rot=(0, -0.6, 0))
+# le plan de la commune, encadré
+boite('CadrePlan', (-2.2, YB - 0.04, 2.15), (1.25, 0.06, 0.95), cadre, 0.02)
+boite('Plan', (-2.2, YB - 0.075, 2.15), (1.08, 0.02, 0.78), M('PlanFond', 'E9E3C8', 0.05), 0)
+boite('PlanRiviere', (-2.35, YB - 0.09, 2.1), (0.1, 0.01, 0.8), M('PlanEau', '7FB7DA', 0.04), 0, rot=(0, 0.5, 0))
+for k, (x, z, w, h) in enumerate([(-2.55, 2.35, 0.25, 0.18), (-1.95, 2.3, 0.3, 0.22), (-2.0, 1.95, 0.22, 0.2), (-2.5, 1.92, 0.18, 0.16)]):
+    boite('PlanIlot%d' % k, (x, YB - 0.09, z), (w, 0.01, h), M('PlanIlot', 'D9A57A', 0.04), 0)
+boite('PlanRue1', (-2.2, YB - 0.095, 2.13), (1.0, 0.01, 0.035), blanc, 0)
+boite('PlanRue2', (-2.22, YB - 0.095, 2.15), (0.035, 0.01, 0.74), blanc, 0)
+sphere('PlanEpingle', (-2.0, YB - 0.11, 2.3), 0.035, rougeFR)
 # horloge
 cyl('Horloge', (-0.6, YB - 0.05, 2.75), 0.28, 0.08, bureauC, v=40, rot=(math.pi / 2, 0, 0))
 cyl('Cadran', (-0.6, YB - 0.1, 2.75), 0.23, 0.02, papier, v=40, rot=(math.pi / 2, 0, 0))
@@ -258,20 +261,12 @@ boite('Feuille', (1.2, DY - 0.1, DZ + 0.055), (0.42, 0.56, 0.006), papier, 0, ro
 cyl('Plumier', (2.3, DY + 0.25, DZ + 0.12), 0.06, 0.18, cuir)
 for k in range(3): cyl('Stylo%d' % k, (2.3 + 0.02 * k - 0.02, DY + 0.25, DZ + 0.25), 0.01, 0.2, [noir, laiton, bleuFR][k], rot=(0.15 * (k - 1), 0.1, 0))
 cyl('Tampon', (1.9, DY + 0.35, DZ + 0.1), 0.05, 0.12, cuir); sphere('TamponBoule', (1.9, DY + 0.35, DZ + 0.2), 0.05, noir)
-boite('Plaque', (0.9, DY - 0.55, DZ + 0.1), (0.9, 0.08, 0.14), laiton, 0.01, rot=(0.3, 0, 0))
-# le fauteuil du maire, vide, derrière le bureau
-boite('Dossier', (1.3, DY + 1.0, 1.25), (1.0, 0.18, 1.2), cuir, 0.08)
-boite('Assise', (1.3, DY + 0.8, 0.5), (1.0, 0.7, 0.18), cuir, 0.06)
-for k, x in enumerate([0.75, 1.85]): boite('Accoudoir%d' % k, (x, DY + 0.85, 0.78), (0.14, 0.7, 0.12), cuir, 0.04)
-cyl('PiedFauteuil', (1.3, DY + 0.85, 0.22), 0.06, 0.4, noir)
-for k in range(14):
-    boite('Capiton%d' % k, (0.95 + (k % 5) * 0.18, DY + 0.9, 1.0 + (k // 5) * 0.28), (0.05, 0.02, 0.05), M('CuirF', '5E2220', 0.08), 0.0)
-
+boite('Plaque', (-0.1, DY - 0.5, DZ + 0.09), (0.55, 0.06, 0.1), laiton, 0.01, rot=(0.35, 0, 0))
 # ------------------------------------------------------------- éclairage, caméra
 cam_d = bpy.data.cameras.new('CAM_Bureau'); cam = bpy.data.objects.new('CAM_Bureau', cam_d); COL.objects.link(cam)
-cam_d.lens = 24; cam_d.sensor_width = 36
-cam.location = (0.3, -5.6, 1.75)
-d = Vector((0.4, YB, 1.65)) - cam.location
+cam_d.lens = 25; cam_d.sensor_width = 36
+cam.location = (0.4, -6.6, 2.15)
+d = Vector((0.5, YB, 1.5)) - cam.location
 cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = d.to_track_quat('-Z', 'Y')
 sc.camera = cam
 sun_d = bpy.data.lights.new('LGT_Fenetre', 'SUN'); sun = bpy.data.objects.new('LGT_Fenetre', sun_d); COL.objects.link(sun)
