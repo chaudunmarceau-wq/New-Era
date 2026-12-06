@@ -53,7 +53,7 @@ def ruban(nom, pts, larg, z, m):
         L.append((bm.verts.new((x + n.x * larg / 2, y + n.y * larg / 2, z)), bm.verts.new((x - n.x * larg / 2, y - n.y * larg / 2, z))))
     for i in range(len(L) - 1): bm.faces.new((L[i][0], L[i][1], L[i + 1][1], L[i + 1][0]))
     return K._obj(nom, bm, m)
-riv = [(-34 + i * 2.2, -9 + i * 1.05 + 3.2 * math.sin(i * 0.35)) for i in range(34)]
+riv = [(x, -7 + 0.08 * (x + 4) + 1.5 * math.sin((x + 4) * 0.15)) for x in [-50 + i * 2.0 for i in range(51)]]
 ruban('Berges', riv, 7.2, 0.01, berge)
 ruban('Riviere', riv, 5.6, 0.03, eau)
 
@@ -111,8 +111,13 @@ for i in range(16):
 # au sud de la rivière, quelques fermes
 for i, (x, y) in enumerate([(-24, -14), (-15, -16), (8, -10), (16, -8), (24, -6)]):
     lots.append(('SF%d' % i, x, y, 4.2, 3.0, 2.0, random.uniform(-0.3, 0.3)))
+haie = M('Haie', '4E9145', 0.12)
 for nom, x, y, w, d, h, rz in lots:
     maison(nom, x, y, w, d, h, rz, etages=2 if h > 2.2 else 1)
+    if nom.startswith(('MS', 'MN', 'MF')):
+        sgn = 1 if abs(rz) < 0.1 else -1
+        K.box(nom + '_haie', w + 1.0, 0.35, 0.45, x, y + sgn * (d / 2 + 2.0), 0, haie, bev=0.12)
+        for s2 in (-1, 1): K.box(nom + '_haieC%d' % s2, 0.35, 2.0, 0.45, x + s2 * (w / 2 + 0.5), y + sgn * (d / 2 + 1.0), 0, haie, bev=0.12)
 
 # ------------------------------------------------------------------ la mairie, sur sa place
 e = bpy.data.objects.new('Mairie', None); K.COL.objects.link(e); e.parent = K.ROOT; e.location = (9, 15.2, 0)
@@ -148,7 +153,7 @@ def arbre(nom, x, y, s=1.0):
     K.sphere(nom + '_a', 0.95 * s, x, y, 1.6 * s, m, sz=1.05, sub=2)
     K.sphere(nom + '_b', 0.65 * s, x + 0.45 * s, y - 0.3 * s, 1.35 * s, m, sub=2)
 pos = []
-for i in range(46): pos.append((random.uniform(-40, 40), random.uniform(-16, 32)))
+for i in range(140): pos.append((random.uniform(-45, 45), random.uniform(-20, 34)))
 for i, (x, y) in enumerate(riv[::2]): pos.append((x + random.uniform(-0.5, 0.5), y + 4.3)); pos.append((x + random.uniform(-0.5, 0.5), y - 4.4))
 for i in range(6): pos.append((4.2 + i * 1.8, 7.7))
 def libre(x, y):
@@ -173,9 +178,9 @@ for i, (x, c) in enumerate([(-14, 0), (-1, 1), (17, 2), (27, 3)]):
 
 # ------------------------------------------------------------------ caméra, lumière, ciel
 cam_d = bpy.data.cameras.new('CAM_Menu'); cam = bpy.data.objects.new('CAM_Menu', cam_d); K.COL.objects.link(cam)
-cam_d.lens = 30; cam_d.sensor_width = 36
-cam.location = (4, -30, 19)
-cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = (Vector((4, 14, 0)) - cam.location).to_track_quat('-Z', 'Y')
+cam_d.lens = 32; cam_d.sensor_width = 36
+cam.location = (-16, -30, 26)
+cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = (Vector((0, 10, 0)) - cam.location).to_track_quat('-Z', 'Y')
 sc.camera = cam
 sun_d = bpy.data.lights.new('LGT_Soleil', 'SUN'); sun = bpy.data.objects.new('LGT_Soleil', sun_d); K.COL.objects.link(sun)
 sun_d.energy = 4.0; sun_d.angle = math.radians(3); sun_d.color = (1.0, 0.95, 0.85)
