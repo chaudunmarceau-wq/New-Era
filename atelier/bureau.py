@@ -18,6 +18,13 @@ def vider():
 vider()
 sc = bpy.context.scene
 COL = bpy.data.collections.new('COL_Bureau'); sc.collection.children.link(COL)
+FOND = bpy.data.collections.new('COL_Fond'); COL.children.link(FOND)
+AVANT = bpy.data.collections.new('COL_Avant'); COL.children.link(AVANT)
+DRAP = bpy.data.collections.new('COL_Drapeaux'); COL.children.link(DRAP)
+CUR = [FOND]
+def lier(o):
+    for cc in list(o.users_collection): cc.objects.unlink(o)
+    CUR[0].objects.link(o)
 
 def M(nom, hexc, grain=0.08, **kw): return A.mat('BU_' + nom, hexc, grain, **kw)
 
@@ -28,8 +35,7 @@ def boite(nom, c, s, mat, bev=0.012, rot=(0, 0, 0)):
     o.data.materials.append(mat)
     if bev:
         b = o.modifiers.new('Biseau', 'BEVEL'); b.width = bev; b.segments = 2; b.limit_method = 'ANGLE'
-    for cc in o.users_collection: cc.objects.unlink(o)
-    COL.objects.link(o)
+    lier(o)
     return o
 
 def cyl(nom, c, r, h, mat, v=24, rot=(0, 0, 0), r2=None):
@@ -39,16 +45,14 @@ def cyl(nom, c, r, h, mat, v=24, rot=(0, 0, 0), r2=None):
         bpy.ops.mesh.primitive_cone_add(vertices=v, radius1=r, radius2=r2, depth=h, location=c, rotation=rot)
     o = bpy.context.active_object; o.name = nom; o.data.materials.append(mat)
     bpy.ops.object.shade_smooth()
-    for cc in o.users_collection: cc.objects.unlink(o)
-    COL.objects.link(o)
+    lier(o)
     return o
 
 def sphere(nom, c, r, mat, s=(1, 1, 1)):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=r, location=c)
     o = bpy.context.active_object; o.name = nom; o.scale = s; o.data.materials.append(mat)
     bpy.ops.object.shade_smooth()
-    for cc in o.users_collection: cc.objects.unlink(o)
-    COL.objects.link(o)
+    lier(o)
     return o
 
 def tissu(nom, x0, x1, z0, z1, y, mat, plis=6, amp=0.07, nx=48, nz=12, vague=0.0, axe='x'):
@@ -64,7 +68,11 @@ def tissu(nom, x0, x1, z0, z1, y, mat, plis=6, amp=0.07, nx=48, nz=12, vague=0.0
         for i in range(nx):
             a = j * (nx + 1) + i; fs.append((a, a + 1, a + nx + 2, a + nx + 1))
     me.from_pydata(vs, [], fs); me.update()
-    o = bpy.data.objects.new(nom, me); COL.objects.link(o); me.materials.append(mat)
+    o = bpy.data.objects.new(nom, me); CUR[0].objects.link(o); me.materials.append(mat)
+    uv = me.uv_layers.new(name='UV')
+    for p in me.polygons:
+        for li in p.loop_indices:
+            vi = me.loops[li].vertex_index; uv.data[li].uv = ((vi % (nx + 1)) / nx, (vi // (nx + 1)) / nz)
     so = o.modifiers.new('Ep', 'SOLIDIFY'); so.thickness = 0.02
     for p in me.polygons: p.use_smooth = True
     return o
@@ -170,7 +178,7 @@ def maison(x, y, w, h, toit, z=0.9):
     me = bpy.data.meshes.new('ToitM%.1f' % x); d = w * 0.4 + 0.05; hw = w / 2 + 0.05
     vs = [(-hw, -d, 0), (hw, -d, 0), (hw, d, 0), (-hw, d, 0), (-hw, 0, w * 0.42), (hw, 0, w * 0.42)]
     me.from_pydata(vs, [], [(0, 1, 5, 4), (3, 2, 5, 4), (0, 4, 3), (1, 2, 5)]); me.update()
-    o = bpy.data.objects.new('Toit%.1f' % x, me); o.location = (x, y, z + h); COL.objects.link(o); me.materials.append(toit)
+    o = bpy.data.objects.new('Toit%.1f' % x, me); o.location = (x, y, z + h); CUR[0].objects.link(o); me.materials.append(toit)
     for i in range(2): boite('FenM%.1f_%d' % (x, i), (x - w * 0.22 + i * w * 0.44, y - w * 0.41, z + h * 0.55), (w * 0.16, 0.02, h * 0.25), noir, 0)
 for x, y, w, h, t in [(1.1, Y2 + 1.4, 0.55, 0.45, toitM), (1.9, Y2 + 2.0, 0.5, 0.4, toitM), (2.6, Y2 + 1.1, 0.6, 0.5, toitA),
                       (3.5, Y2 + 1.6, 0.55, 0.42, toitM), (4.2, Y2 + 2.2, 0.5, 0.4, toitM), (0.4, Y2 + 2.3, 0.5, 0.4, toitA)]:
@@ -213,25 +221,56 @@ cyl('Horloge', (-0.6, YB - 0.05, 2.75), 0.28, 0.08, bureauC, v=40, rot=(math.pi 
 cyl('Cadran', (-0.6, YB - 0.1, 2.75), 0.23, 0.02, papier, v=40, rot=(math.pi / 2, 0, 0))
 boite('AigH', (-0.6, YB - 0.115, 2.82), (0.025, 0.01, 0.15), noir, 0)
 boite('AigM', (-0.53, YB - 0.115, 2.73), (0.18, 0.01, 0.02), noir, 0)
-# drapeaux (France et Europe) dans le coin droit
-for k, (x, cols) in enumerate([(5.25, [bleuFR, blanc, rougeFR]), (6.15, None)]):
-    cyl('Hampe%d' % k, (x, YB - 0.45, 1.25), 0.025, 2.5, laiton)
-    sphere('HampeBoule%d' % k, (x, YB - 0.45, 2.52), 0.05, laiton)
-    cyl('Socle%d' % k, (x, YB - 0.45, 0.06), 0.16, 0.12, bureauM)
-    if cols:
-        for j, c in enumerate(cols):
-            tissu('Drap%d_%d' % (k, j), x + 0.02 + j * 0.25, x + 0.27 + j * 0.25, 1.15, 2.45, YB - 0.45, c, plis=1, amp=0.04, nx=10, nz=16, vague=0.0)
-    else:
-        tissu('DrapUE', x + 0.02, x + 0.77, 1.15, 2.45, YB - 0.45, bleuUE, plis=1, amp=0.04, nx=20, nz=16)
-        for i in range(12):
-            a = i / 12 * 2 * math.pi
-            sphere('Etoile%d' % i, (x + 0.4 + 0.2 * math.cos(a), YB - 0.5, 1.8 + 0.2 * math.sin(a)), 0.025, jauneUE)
+# la hampe du drapeau (le drapeau du pays choisi est un calque à part)
+HX = 5.6
+cyl('Hampe', (HX, YB - 0.45, 1.25), 0.025, 2.5, laiton)
+sphere('HampeBoule', (HX, YB - 0.45, 2.52), 0.05, laiton)
+cyl('Socle', (HX, YB - 0.45, 0.06), 0.16, 0.12, bureauM)
+def img_drapeau(code, w=300, h=200):
+    im = bpy.data.images.get('DRAP_' + code) or bpy.data.images.new('DRAP_' + code, w, h)
+    px = [0.0] * (w * h * 4)
+    def c(hx): return list(A.srgb(hx)) + [1.0]
+    B, Wh, R = c('2350A8'), c('F7F4EC'), c('E1413E')
+    for j in range(h):
+        for i in range(w):
+            u, v = i / w, j / h; col = Wh
+            if code == 'fr': col = B if u < 1/3 else (Wh if u < 2/3 else R)
+            elif code == 'jp': col = R if ((u - 0.5) * 1.5) ** 2 + (v - 0.5) ** 2 < 0.09 else Wh
+            elif code == 'gr':
+                bl = c('1E5BB8'); col = bl if int(v * 9) % 2 == 0 else Wh
+                if u < 0.37 and v > 4 / 9:
+                    col = Wh if (abs(u - 0.185) < 0.04 or abs(v - (4 / 9 + 5 / 18)) < 0.055) else bl
+            elif code == 'en':
+                nb = c('1F3B7A'); col = nb
+                x, y = u - 0.5, (v - 0.5) * 1.5
+                if abs(x * 1.5 - y) < 0.09 or abs(x * 1.5 + y) < 0.09: col = Wh
+                if abs(x * 1.5 - y) < 0.035 or abs(x * 1.5 + y) < 0.035: col = R
+                if abs(x) < 0.1 or abs(y) < 0.15: col = Wh
+                if abs(x) < 0.055 or abs(y) < 0.09: col = R
+            k = (j * w + i) * 4; px[k:k + 4] = col
+    im.pixels = px; im.pack()
+    return im
+def mat_drapeau(code):
+    m = M('Drapeau_' + code, 'FFFFFF', 0.03)
+    nt = m.node_tree
+    gp = [n for n in nt.nodes if n.type == 'GROUP'][0]
+    tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = img_drapeau(code); tx.interpolation = 'Closest'
+    nt.links.new(tx.outputs[0], gp.inputs['Base'])
+    return m
+for code in ['fr', 'jp', 'en', 'gr']:
+    cc = bpy.data.collections.new('COL_Drapeau_' + code); DRAP.children.link(cc); CUR[0] = cc
+    tissu('Drapeau_' + code, HX + 0.02, HX + 1.12, 1.55, 2.45, YB - 0.45, mat_drapeau(code), plis=1, amp=0.05, nx=40, nz=20, vague=0.03)
+CUR[0] = FOND
 # Marianne sur sa colonne
-cyl('Colonne', (4.45, YB - 0.4, 0.55), 0.2, 1.1, platre, v=24)
-boite('ColonneHaut', (4.45, YB - 0.4, 1.13), (0.5, 0.5, 0.06), platre, 0.01)
-sphere('MarianneBuste', (4.45, YB - 0.4, 1.32), 0.2, platre, s=(1.2, 0.8, 0.8))
-sphere('MarianneTete', (4.45, YB - 0.42, 1.6), 0.14, platre, s=(0.9, 1, 1.1))
-sphere('MarianneBonnet', (4.43, YB - 0.38, 1.73), 0.12, platre, s=(1.0, 1.1, 0.8))
+MX, MY = 4.35, YB - 0.4
+cyl('Colonne', (MX, MY, 0.55), 0.2, 1.1, platre, v=24)
+boite('ColonneHaut', (MX, MY, 1.13), (0.5, 0.5, 0.06), platre, 0.01)
+cyl('MarianneBuste', (MX, MY, 1.3), 0.24, 0.28, platre, v=32, r2=0.13)
+cyl('MarianneCou', (MX, MY, 1.48), 0.06, 0.12, platre)
+sphere('MarianneTete', (MX, MY - 0.01, 1.62), 0.11, platre, s=(0.88, 0.95, 1.1))
+sphere('MarianneBonnet', (MX, MY + 0.02, 1.71), 0.115, platre, s=(1.0, 1.05, 0.75))
+cyl('MarianneBonnetPointe', (MX, MY - 0.06, 1.8), 0.07, 0.16, platre, r2=0.02, rot=(-1.1, 0, 0))
+sphere('MarianneCocarde', (MX + 0.09, MY - 0.06, 1.7), 0.03, M('Cocarde', 'E1413E', 0.04))
 # plante dans le coin gauche
 cyl('Pot', (-3.4, YB - 0.5, 0.25), 0.25, 0.5, pot, r2=0.2)
 for i in range(14):
@@ -241,13 +280,14 @@ for i in range(14):
 boite('Tapis', (0.6, 0.4, 0.012), (6.4, 4.2, 0.02), tapisB, 0.01)
 boite('TapisIn', (0.6, 0.4, 0.02), (6.0, 3.8, 0.02), tapis, 0.01)
 # ------------------------------------------------------------- le bureau (premier plan)
+CUR[0] = AVANT
 DY, DZ = -1.2, 0.8
 boite('Plateau', (0.9, DY, DZ), (5.6, 1.5, 0.08), bureauC, 0.02)
 boite('Caisson', (0.9, DY + 0.1, DZ / 2 - 0.02), (5.3, 1.2, DZ - 0.04), bureauM, 0.02)
 for k, x in enumerate([-1.0, 0.9, 2.8]):
     boite('Tiroir%d' % k, (x, DY - 0.51, 0.55), (1.6, 0.03, 0.3), bureauC, 0.01)
     boite('Poignee%d' % k, (x, DY - 0.54, 0.55), (0.25, 0.03, 0.03), laiton, 0.005)
-    boite('Panneau%d' % k, (x, DY - 0.51, 0.2), (1.6, 0.03, 0.32), bureauC, 0.01)
+    boite('TPanneau%d' % k, (x, DY - 0.51, 0.2), (1.6, 0.03, 0.32), bureauC, 0.01)
 boite('SousMain', (1.3, DY - 0.05, DZ + 0.045), (1.6, 0.9, 0.012), sousmain, 0.004)
 # lampe de banquier
 cyl('LampePied', (2.95, DY + 0.3, DZ + 0.06), 0.14, 0.04, laiton)
@@ -257,11 +297,12 @@ bpy.ops.object.select_all(action='DESELECT')
 # piles de dossiers
 for k in range(4):
     boite('Dossier%d' % k, (-0.6 + random.uniform(-0.03, 0.03), DY + 0.1, DZ + 0.06 + k * 0.045), (0.65, 0.48, 0.04), [chemise1, chemise2, papier, chemise1][k], 0.004, rot=(0, 0, random.uniform(-0.12, 0.12)))
-boite('Feuille', (1.2, DY - 0.1, DZ + 0.055), (0.42, 0.56, 0.006), papier, 0, rot=(0, 0, 0.15))
+boite('FeuilleBureau', (1.2, DY - 0.1, DZ + 0.055), (0.42, 0.56, 0.006), papier, 0, rot=(0, 0, 0.15))
 cyl('Plumier', (2.3, DY + 0.25, DZ + 0.12), 0.06, 0.18, cuir)
 for k in range(3): cyl('Stylo%d' % k, (2.3 + 0.02 * k - 0.02, DY + 0.25, DZ + 0.25), 0.01, 0.2, [noir, laiton, bleuFR][k], rot=(0.15 * (k - 1), 0.1, 0))
 cyl('Tampon', (1.9, DY + 0.35, DZ + 0.1), 0.05, 0.12, cuir); sphere('TamponBoule', (1.9, DY + 0.35, DZ + 0.2), 0.05, noir)
 boite('Plaque', (-0.1, DY - 0.5, DZ + 0.09), (0.55, 0.06, 0.1), laiton, 0.01, rot=(0.35, 0, 0))
+CUR[0] = FOND
 # ------------------------------------------------------------- éclairage, caméra
 cam_d = bpy.data.cameras.new('CAM_Bureau'); cam = bpy.data.objects.new('CAM_Bureau', cam_d); COL.objects.link(cam)
 cam_d.lens = 25; cam_d.sensor_width = 36
@@ -289,4 +330,30 @@ sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mod
 try: sc.eevee.use_shadows = True
 except Exception: pass
 # encre sur tout sauf le dehors et les petites choses
-A.encrer([o for o in COL.objects if o.type == 'MESH' and not o.name.startswith(('Ciel', 'Nuage', 'Lame', 'Ray', 'Capiton', 'Etoile'))], ep=0.012)
+A.encrer([o for o in COL.all_objects if o.type == 'MESH' and not o.name.startswith(('Ciel', 'Nuage', 'Lame', 'Ray', 'Etoile', 'Drapeau'))], ep=0.012)
+
+# ------------------------------------------------------------- les calques
+OUTD = os.path.expanduser('~/Documents/NewEra/atelier/rendus/bureau')
+os.makedirs(OUTD, exist_ok=True)
+def calque(nom, montrer, transparent):
+    keep = set()
+    for c in montrer: keep |= set(c.all_objects)
+    for o in COL.all_objects:
+        if o.type in ('MESH', 'CURVE'): o.hide_render = o not in keep
+    sc.render.film_transparent = transparent
+    sc.render.image_settings.color_mode = 'RGBA' if transparent else 'RGB'
+    sc.render.resolution_percentage = 100
+    sc.render.filepath = os.path.join(OUTD, nom + '.png')
+    bpy.ops.render.render(write_still=True)
+def tout_rendre():
+    calque('fond', [FOND], False)
+    calque('bureau', [AVANT], True)
+    for code in ['fr', 'jp', 'en', 'gr']:
+        calque('drapeau_' + code, [bpy.data.collections['COL_Drapeau_' + code]], True)
+    for o in COL.all_objects: o.hide_render = False
+    for code in ['jp', 'en', 'gr']:
+        for o in bpy.data.collections['COL_Drapeau_' + code].all_objects: o.hide_render = True
+    sc.render.film_transparent = False; sc.render.resolution_percentage = 50
+bpy.app.driver_namespace['bureau_rendre'] = tout_rendre
+for code in ['jp', 'en', 'gr']:
+    for o in bpy.data.collections['COL_Drapeau_' + code].all_objects: o.hide_render = True
