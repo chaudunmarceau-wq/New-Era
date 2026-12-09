@@ -2842,7 +2842,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v151</div>
+      <div class="menu-foot">Prototype · v152</div>
     </div>
   </div>
 
@@ -3423,7 +3423,7 @@ body{ color:var(--ne-ardoise); }
     <div class="cine-titre" id="cine-titre"></div>
     <div class="cine-logo" id="cine-logo">
       <div class="cine-nom">NEW ERA</div>
-      <div class="cine-sous">Bâtir la ville de demain</div>
+      <div class="cine-sous">Le soir de l’élection</div>
     </div>
     <div class="cine-passer" id="cine-passer">
       <svg viewBox="0 0 34 34" aria-hidden="true"><circle class="fond" cx="17" cy="17" r="13"/><circle class="av" id="cine-anneau" cx="17" cy="17" r="13"/></svg>
@@ -3433,7 +3433,7 @@ body{ color:var(--ne-ardoise); }
       <div class="cine-marque" id="cine-marque"></div>
       <div class="cine-nom">NEW ERA</div>
       <div class="cine-touche">Touche l'écran pour commencer</div>
-      <div class="cine-note">Monte le son</div>
+      <div class="cine-note">Avec le son, c’est mieux</div>
     </div>
   </div>
 
@@ -15970,7 +15970,7 @@ const Render = {
     else if(tapTarget) drawAimedCell(cam, tapTarget.u, tapTarget.v);
 
     // (la nuit : la couche de lumière, et d'abord les lampadaires au ras du sol)
-    if(!dims){ Ciel.ouvrir(W, H); Ciel.rues(cam, W, H); }
+    if(!dims || dims.ciel){ Ciel.ouvrir(W, H); Ciel.rues(cam, W, H); }
     const list = [];
     const margin = 150;
     // Sur la grande carte, le zoom arrière met des milliers d'éléments à
@@ -16001,7 +16001,7 @@ const Render = {
       list.push({ z:pos.u+pos.v+0.002, s:s2, kind:'car', data:a, du:pos.du, dv:pos.dv });
     });
     // (v131) le camion poubelle, le matin
-    if(!dims && Camion.actif()){
+    if((!dims || dims.ciel) && Camion.actif()){
       const cp = Camion.pos();
       if(cp){ const s3 = sp(cp.u, cp.v); if(!(s3.x < -margin || s3.x > W+margin || s3.y < -margin || s3.y > H+margin)) list.push({ z: cp.u + cp.v + 0.003, s: s3, kind: 'camion', data: cp }); }
     }
@@ -16022,7 +16022,7 @@ const Render = {
     list.sort((a, b) => a.z - b.z);
     // (v128) l'heure du vent, la fumée à noter, l'eau et les flaques au sol
     Vent.t = performance.now() / 1000; Fumee.L.length = 0;
-    if(!dims){ try{ Ruissel.sol(cam, W, H); }catch(e){} }
+    if(!dims || dims.ciel){ try{ Ruissel.sol(cam, W, H); }catch(e){} }
 
     for(const o of list){
       if(o.kind === 'decor') drawDecor(o.s.x, o.s.y, cam.scale, o.data);
@@ -16068,7 +16068,7 @@ const Render = {
       ctx.restore();
     }
     if(!dims){ Fetes.dessinerSol(cam); Meteo.dessiner(W, H); }
-    if(!dims) Ciel.fermer(W, H);
+    if(!dims || dims.ciel) Ciel.fermer(W, H);
     if(!dims){ Fetes.feu(cam, W, H); Meteo.flash(W, H); }
     if(!dims && placement && typeof UI !== 'undefined' && UI.consigne) UI.consigne();
     if(!dims){ Bio.dessiner(cam, W, H); Terrain.dessiner(cam, W, H); }
@@ -22387,14 +22387,16 @@ const MenuScene = {
       st = game; monde = world;
     }catch(e){ st = null; }
     finally{ game = keepG; world = keepW; try{ MacroTexture.prendre(world); }catch(e){} }
-    if(st){ st.camera = { x:0, y:0, scale:1 }; this.monde = monde; }
+    if(st){ st.camera = { x:0, y:0, scale:1 }; st._monde = monde; }
     return st;
   },
   build(){
     const d = this.ville;
     if(d && d === game) return game;
     if(d) return JSON.parse(JSON.stringify(d));
-    return this.neuve() || this.buildDemo();
+    const st = this.neuve();
+    if(st){ this.monde = st._monde; delete st._monde; return st; }
+    return this.buildDemo();
   },
   // le centre du cadrage : la mairie de la ville, sinon le milieu de ce qui est bâti
   centre(st){
@@ -22551,38 +22553,33 @@ const MenuScene = {
 // même cadrage. On le passe en gardant le doigt appuyé trois secondes.
 // (Les dates sont calées sur la musique : une mesure dure 3,33 s.)
 const Cine = {
+  // (v152) « Le soir de l'élection » : la commune de départ, jouée par le moteur du jeu, du petit matin
+  // à la nuit. Une conduite fuit dans la grande rue, la benne part à la décharge, le soir tombe sur la
+  // mairie, et le titre. Pas de musique : l'ambiance seulement (oiseaux, voitures, grillons).
   actif: false, etat: 'off', tp0: 0, maintien: 0, scene: null, monde: null, chauffe: 0,
-  FRAPPE: 50.0, DUREE: 64.4, PASSER: 3000, K: 2.8284271247461903,
+  FRAPPE: 25.5, DUREE: 32, PASSER: 3000, K: 2.8284271247461903,
   LEGENDES: [
-    [1.8, 6.2, 'Au commencement, une plaine.'],
-    [7.3, 12.6, 'Un chemin. Quelques toits.'],
-    [13.9, 18.0, 'Bâtis à la japonaise…'],
-    [18.9, 23.0, '…à l’anglaise…'],
-    [23.9, 28.0, '…à la grecque…'],
-    [28.9, 33.0, '…ou à la française.'],
-    [33.9, 36.4, 'La statue de la Liberté'],
-    [37.1, 39.7, 'La Cité interdite'],
-    [40.4, 43.0, 'Les jardins de Babylone'],
-    [43.7, 46.3, 'La tour Eiffel'],
-    [46.9, 49.5, 'Élève les merveilles du monde.'],
-    [57.2, 62.6, 'À toi de bâtir.'],
+    [1.2, 5.6, 'Un village, au bord de l’eau.'],
+    [6.6, 11.6, 'Sous la grande rue, des conduites de cinquante ans.'],
+    [12.6, 17.6, 'Chaque matin, la benne emporte tout à la décharge.'],
+    [19.0, 24.4, 'Ce soir, la commune a voté.'],
+    [26.6, 31.0, 'À toi de jouer, Maire.'],
   ],
-  // les coupes franches (un éclair doux), et les plans : pour chacun, des clés
-  // [temps, u, v, zoom] — zoom 1 = le cadrage de base, RECUL = celui du menu
-  COUPES: [33.33, 36.67, 40.0, 43.33],
+  COUPES: [6, 12, 18],
+  FUITE: [84, 39],
+  // la benne : le long de la grande rue, vers la sortie du bourg
+  BENNE: [[12, 88, 46.5], [16.2, 88, 54.7], [18, 92, 54.7]],
+  // l'heure qu'il est dans le film (heures décimales), clé par clé
+  HEURES: [[0, 6.3], [6, 7.6], [12, 7.9], [12.01, 10.6], [18, 10.8], [18.01, 16.2], [24, 19.4], [32, 19.8]],
   PLANS: [
-    // la plaine, puis le hameau du carrefour
-    [[0, 23.6, 24.6, 1.22], [6.67, 21.4, 22.2, 1.30], [13.33, 20, 20.4, 1.42]],
-    // le tour du carrefour : japonais, anglais, grec, français
-    [[13.33, 12.6, 15.6, 1.10], [18.33, 17.2, 16.6, 1.25], [20.8, 21.4, 16.6, 1.20], [23.33, 24.8, 15.0, 1.05],
-     [25.8, 25.6, 22.6, 1.20], [28.33, 22.2, 23.6, 1.30], [30.8, 18.6, 23.0, 1.30], [33.33, 16.4, 23.2, 1.25]],
-    // les merveilles, une par mesure
-    [[33.33, 30.6, 23.6, 1.50], [36.67, 29.0, 22.0, 1.38]],
-    [[36.67, 9.3, 18.3, 1.30], [40.0, 7.6, 16.6, 1.12]],
-    [[40.0, 9.4, 24.4, 1.45], [43.33, 7.9, 22.9, 1.28]],
-    // la dernière, la tour : la caméra l'embrasse tout entière, puis recule sur
-    // toute la ville jusqu'à la frappe, et revient doucement au cadrage du menu
-    [[43.33, 15.2, 23.6, 1.20], [46.67, 11.0, 21.0, 0.95], [50.0, 20.6, 21.1, 0.64], [57, 20.6, 21.1, 0.74], [64.4, 20.6, 21.1, 0.8], [70, 20.6, 21.1, 0.8]],
+    // le petit matin : des champs vers le bourg
+    [[0, 70, 60, 0.5], [6, 86, 45, 0.82]],
+    // la fuite, dans la grande rue
+    [[6, 83.6, 39.8, 1.85], [12, 84.3, 39.3, 2.15]],
+    // la benne : la caméra la suit (voir camera())
+    [[12, 0, 0, 2.0], [18, 0, 0, 1.6]],
+    // le soir tombe sur la mairie, puis on recule jusqu'au cadrage du menu
+    [[18, 96, 47, 0.85], [25.5, 89.5, 40.5, 1.35], [29, 89.5, 40.5, 0.95], [32, 89.5, 40.5, 0.8], [36, 89.5, 40.5, 0.8]],
   ],
   el(id){ return document.getElementById(id); },
   voulue(){ try{ return localStorage.getItem('newera-cine') !== '0'; }catch(e){ return true; } },
@@ -22725,44 +22722,33 @@ const Cine = {
   // ---- le scénario ----------------------------------------------------------
   // La ville du menu, dont chaque pièce reçoit sa date d'apparition.
   preparer(){
-    const st = MenuScene.buildDemo();
-    const tout = st.buildings;
-    const T0 = { jp: 13.33, en: 18.33, gr: 23.33, fr: 28.33 };
-    const MERVEILLES = { pagode: 14.17, big_ben: 22.5, parthenon: 25.83, statue_liberte: 33.6,
-                         cite_interdite: 37.0, jardins_babylone: 40.3, tour_eiffel: 43.6 };
-    const HAMEAU = { fr: 8.33, jp: 9.58, en: 10.83, gr: 12.08 };
-    // dans un quartier, les bâtiments sortent de terre dans le sens où passe la caméra
-    const SENS = { jp: b => b.u, en: b => b.u, gr: b => (27 - b.u) + (b.v - 22) * 0.6, fr: b => 19 - b.u };
-    const DEPART = { jp: 0.4, en: 1.0, gr: 0.9, fr: 0.5 };
-    Object.keys(T0).forEach(g => {
-      const L = tout.filter(b => b.g === g && !MERVEILLES[b.type]);
-      L.sort((a, b) => SENS[g](a) - SENS[g](b));
-      L.forEach((b, i) => { b.t = T0[g] + DEPART[g] + 3.6 * i / Math.max(1, L.length - 1); });
-    });
-    let iTour = 0, iParc = 0;
-    tout.forEach(b => {
-      const g = b.g;
-      if(MERVEILLES[b.type]){ b.t = MERVEILLES[b.type]; b.dur = 0.8; return; }
-      if(b.t != null) return;
-      if(g === 'hameau') b.t = HAMEAU[b.theme];
-      else if(g === 'avenue'){
-        // d'abord un chemin de terre qui part du carrefour, puis on le revêt
-        const pave = b.u < 20 ? 13.4 + (19 - b.u) * 0.04 : 18.4 + (b.u - 20) * 0.04;
-        b.t = 6.8 + Math.abs(b.u - 20) * 0.10; b.type1 = 'road_dirt'; b.type2 = b.type; b.t2 = pave;
-      } else if(g === 'boulevard'){
-        const nord = b.v < 20, d = nord ? 19 - b.v : b.v - 22;
-        b.t = 7.4 + d * 0.15; b.type1 = 'road_dirt'; b.type2 = b.type; b.t2 = (nord ? 13.5 : 23.4) + d * 0.05;
-      }
-      else if(g === 'rue_o') b.t = b.v < 20 ? 13.6 + (19 - b.v) * 0.08 : 28.5 + (b.v - 22) * 0.08;
-      else if(g === 'rue_e') b.t = b.v < 20 ? 18.6 + (19 - b.v) * 0.08 : 23.5 + (b.v - 22) * 0.08;
-      else if(g === 'tours'){ b.t = 47.2 + (iTour++) * 0.7; b.dur = 0.6; }
-      else if(g === 'parcs') b.t = 46.9 + (iParc++) * 0.3;
-      else b.t = 46.9;
-    });
-    st.tout = tout;
-    st.buildings = [];
+    const st = MenuScene.neuve() || MenuScene.buildDemo();
+    this.monde = st._monde || null; delete st._monde;
+    st.buildings.forEach(b => { b.t = -1; });
+    st.tout = st.buildings.slice();
     this.scene = st;
-    this.monde = null;
+    this.sons = {};
+  },
+  lin(T, t){
+    if(t <= T[0][0]) return T[0].slice(1);
+    for(let i = 0; i < T.length - 1; i++){
+      const a = T[i], b = T[i + 1];
+      if(t <= b[0]){ const x = (t - a[0]) / Math.max(1e-6, b[0] - a[0]); return a.slice(1).map((v, k) => v + (b[k + 1] - v) * x); }
+    }
+    return T[T.length - 1].slice(1);
+  },
+  heureFilm(t){ return this.lin(this.HEURES, t)[0]; },
+  benne(t){
+    const B = this.BENNE;
+    if(t < B[0][0] || t >= B[B.length - 1][0]) return null;
+    // elle démarre doucement (la première seconde)
+    const t2 = t - B[0][0] < 1 ? B[0][0] + (t - B[0][0]) * (t - B[0][0]) / 2 + 0.0 : t - 0.5;
+    let i = 0; while(i < B.length - 2 && t2 > B[i + 1][0]) i++;
+    const a = B[i], b = B[i + 1], x = Math.max(0, Math.min(1, (t2 - a[0]) / (b[0] - a[0])));
+    const du = Math.sign(b[1] - a[1]), dv = Math.sign(b[2] - a[2]);
+    const u = a[1] + (b[1] - a[1]) * x, v = a[2] + (b[2] - a[2]) * x;
+    // à droite de la chaussée, comme la vraie tournée
+    return { u: u + dv * 0.2, v: v - du * 0.2, du, dv, stop: false };
   },
   // Catmull-Rom sur les clés du plan en cours : la caméra ne s'arrête jamais net
   camera(t){
@@ -22778,7 +22764,11 @@ const Cine = {
       const v = 0.5 * ((2*p1) + (-p0 + p2)*x + (2*p0 - 5*p1 + 4*p2 - p3)*x*x + (-p0 + 3*p1 - 3*p2 + p3)*x*x*x);
       return log ? Math.exp(v) : v;
     };
-    return { u: cr(1), v: cr(2), z: cr(3, true) };
+    const r = { u: cr(1), v: cr(2), z: cr(3, true) };
+    // la benne : on la suit, un peu devant elle
+    const bp = this.benne(t);
+    if(bp){ r.u = bp.u + 0.2; r.v = bp.v + 0.2; }
+    return r;
   },
   frame(){
     if(this.etat !== 'film') return;
@@ -22789,7 +22779,7 @@ const Cine = {
     if(this.scene) this.dessiner(Math.max(0, t));
     this.habiller(t);
     // le menu se prépare pendant l'accord tenu : quand le film se fondra, il sera prêt
-    if(!this.menuPret && t > this.FRAPPE + 1.6){
+    if(!this.menuPret && t > this.DUREE - 3){
       this.menuPret = true;
       try{ MenuScene.frame(); }catch(e){}
     }
@@ -22820,6 +22810,7 @@ const Cine = {
     }
     st.buildings = presents;
     const keepGame = game, keepWorld = world, keepDpr = DPR;
+    let keepForce = Ciel.force, keepActif = null, keepPos = null, keepSol = null;
     const g = host.getContext('2d');
     try{
       game = st;
@@ -22828,7 +22819,7 @@ const Cine = {
       else { world = this.monde; MacroTexture.prendre(world); }
       const s0 = Math.max(0.62, Math.min(1.25, W / 520));
       // (pour l'image de préparation, on recule assez pour tout voir)
-      const cam = chauffe ? { u: 20, v: 20.5, z: 0.36 / s0 } : this.camera(t);
+      const cam = chauffe ? { u: 89, v: 41, z: 0.5 / s0 } : this.camera(t);
       const scale = s0 * cam.z;
       st.camera.scale = scale;
       const w = uvToWorld(cam.u, cam.v);
@@ -22839,19 +22830,19 @@ const Cine = {
       Power.invalidate(); Canal.invalidate(); Housing.invalidate(); Aqua.invalidate();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, W, H);
-      drawOn(g, () => Render.draw({ W, H }));
-      // l'aube : la plaine est bleue, puis dorée, puis le jour se lève tout à fait
-      if(!chauffe && t < 12){
-        const k = t / 12, mix = (a, b, x) => Math.round(a + (b - a) * x);
-        const c = k < 0.4 ? [mix(92, 255, k/0.4), mix(104, 176, k/0.4), mix(190, 120, k/0.4)]
-                          : [255, mix(176, 255, (k - 0.4)/0.6), mix(120, 255, (k - 0.4)/0.6)];
-        g.save();
-        g.globalCompositeOperation = 'multiply';
-        g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-        g.fillRect(0, 0, W, H);
-        g.restore();
-      }
+      // l'heure du film (jour, crépuscule, nuit : c'est le ciel du jeu qui s'en charge) et la benne
+      keepForce = Ciel.force; Ciel.force = chauffe ? 12 : this.heureFilm(t);
+      keepActif = Camion.actif; keepPos = Camion.pos;
+      const bp = chauffe ? null : this.benne(t);
+      Camion.actif = () => !!bp; Camion.pos = () => bp;
+      // la fuite se peint avec le sol (avant les maisons, qui passent donc devant elle)
+      keepSol = Ruissel.sol;
+      if(!chauffe && t >= 5 && t < 12.5) Ruissel.sol = (c) => { try{ keepSol.call(Ruissel, c, W, H); }catch(e){} this.fuite(t, c); };
+      drawOn(g, () => Render.draw({ W, H, ciel: true }));
     } finally {
+      if(keepActif){ Camion.actif = keepActif; Camion.pos = keepPos; }
+      if(keepSol) Ruissel.sol = keepSol;
+      Ciel.force = keepForce;
       game = keepGame; world = keepWorld; DPR = keepDpr;
       MacroTexture.prendre(world);
       Rendu3D.kForce = 0;
@@ -22859,6 +22850,50 @@ const Cine = {
       Power.invalidate(); Canal.invalidate(); Housing.invalidate(); Aqua.invalidate();
     }
     if(chauffe) this.chauffe--;
+  },
+  fuite(t, cam){
+    const w = uvToWorld(this.FUITE[0], this.FUITE[1]), sc = cam.scale;
+    const x = cam.x + w.x * sc, y = cam.y + w.y * sc;
+    this._fx = [x, y];
+    const k = Math.min(1, Math.max(0, (t - 5) / 5));
+    const fl = Ruissel.sprites();
+    ctx.save();
+    ctx.globalAlpha = 0.9 * Math.min(1, (t - 5) * 2);
+    for(let i = 0; i < 3; i++){
+      const f = (0.25 + 0.3 * k) * (1 - i * 0.18) * sc;
+      ctx.drawImage(fl[i], x - 48 * f + (i - 1) * 14 * sc * k, y - 24 * f + (i % 2) * 5 * sc * k, 96 * f, 48 * f);
+    }
+    // la plaque d'égout
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#4A5056'; ctx.beginPath(); ctx.ellipse(x, y, 6 * sc, 3 * sc, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,36,44,0.6)'; ctx.lineWidth = Math.max(1, 0.8 * sc); ctx.stroke();
+    // l'eau qui jaillit, en gouttes
+    for(let i = 0; i < 22; i++){
+      const ph = (t * 1.6 + i / 22) % 1, a = i * 2.39996;
+      const r = ph * 11 * sc, hgt = Math.sin(ph * Math.PI) * 16 * sc;
+      const gx = x + Math.cos(a) * r, gy = y + Math.sin(a) * r * 0.5 - hgt;
+      ctx.globalAlpha = 0.85 * (1 - ph * 0.6);
+      ctx.fillStyle = i % 3 ? '#BFE6F7' : '#FFFFFF';
+      ctx.beginPath(); ctx.arc(gx, gy, (1.6 - ph * 0.7) * sc, 0, Math.PI * 2); ctx.fill();
+    }
+    // des ronds dans la flaque
+    for(let i = 0; i < 2; i++){
+      const ph = (t * 0.8 + i * 0.5) % 1;
+      ctx.globalAlpha = 0.5 * (1 - ph); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(1, 0.7 * sc);
+      ctx.beginPath(); ctx.ellipse(x, y, (5 + ph * 12 * k) * sc, (2.5 + ph * 6 * k) * sc, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  },
+  // l'ambiance : des oiseaux au matin, une voiture, la benne, puis les grillons le soir
+  sonner(t){
+    if(!Son.ctx) return;
+    const q = (k, a, f) => { if(t >= a && !this.sons[k]){ this.sons[k] = 1; try{ f(Son.ctx.currentTime + 0.05); }catch(e){} } };
+    q('o1', 0.8, x => Son.oiseau(x)); q('o2', 2.6, x => Son.oiseau(x)); q('o3', 4.4, x => Son.oiseau(x));
+    q('v1', 3.2, x => AmbianceSaison.voiture(x)); q('v2', 8.5, x => AmbianceSaison.voiture(x));
+    q('b1', 12.2, x => AmbianceSaison.voiture(x)); q('b2', 14.5, x => AmbianceSaison.voiture(x));
+    q('o4', 9.4, x => Son.oiseau(x)); q('o5', 15.8, x => Son.oiseau(x));
+    q('g1', 20.5, x => Son.grillon(x)); q('g2', 22.4, x => Son.grillon(x)); q('g3', 24.2, x => Son.grillon(x));
+    q('g4', 27.5, x => Son.grillon(x)); q('g5', 29.6, x => Son.grillon(x));
   },
   // tout ce qui se pose sur l'image : le noir du début, les légendes, l'année,
   // les éclairs, le titre
@@ -22875,24 +22910,24 @@ const Cine = {
       else titre.classList.remove('vu');
     }
     // l'année : cinquante ans défilent, de plus en plus vite
-    const an = this.el('cine-an');
-    const x = Math.max(0, Math.min(1, (t - 6.8) / (this.FRAPPE - 6.8)));
-    an.textContent = String(2030 + Math.round(70 * x * x));
-    an.classList.toggle('vu', t > 3.0 && t < this.FRAPPE - 0.2);
+    this.el('cine-an').classList.remove('vu');
+    this.sonner(t);
     this.el('cine-passer').classList.toggle('vu', t > 0.8 && t < 7.5);
     // les éclairs : les coupes, puis la frappe du titre
     const flash = this.el('cine-flash');
     let f = 0;
-    for(const c of this.COUPES) if(t >= c && t < c + 0.45) f = 0.42 * (1 - (t - c) / 0.45);
+    for(const c of this.COUPES){ if(t >= c - 0.3 && t < c) f = 0.5 * (t - (c - 0.3)) / 0.3; if(t >= c && t < c + 0.45) f = 0.5 * (1 - (t - c) / 0.45); }
     if(t >= this.FRAPPE - 0.25 && t < this.FRAPPE) f = (t - (this.FRAPPE - 0.25)) / 0.25;
     if(t >= this.FRAPPE && t < this.FRAPPE + 0.9) f = 1 - (t - this.FRAPPE) / 0.9;
     flash.style.opacity = Math.max(0, Math.min(1, f)).toFixed(3);
+    flash.style.background = t < this.FRAPPE - 0.3 ? '#0E1A26' : '';
     const logo = this.el('cine-logo');
     if(t >= this.FRAPPE && !logo.classList.contains('vu')) logo.classList.add('vu');
+    if(t >= this.FRAPPE + 4.5 && logo.classList.contains('vu')) logo.classList.remove('vu');
     // la secousse de la frappe
     const cv = this.el('cine-canvas'), ds = t - this.FRAPPE;
     if(ds >= 0 && ds < 0.5){
-      const a = 7 * (1 - ds / 0.5);
+      const a = 2.5 * (1 - ds / 0.5);
       cv.style.transform = `translate(${(Math.sin(ds * 70) * a).toFixed(1)}px, ${(Math.cos(ds * 57) * a * 0.7).toFixed(1)}px) scale(1.03)`;
     } else if(cv.style.transform) cv.style.transform = '';
     // à la toute fin, le film se fond dans le menu
@@ -30851,7 +30886,7 @@ const IntroNE = {
     return true;
   }
 };
-Cine.ouvrir = function(){ IntroNE.jouer(); };
+// (v152) l'ancienne intro (IntroNE, avec sa musique) laisse la place au film « le soir de l'élection », joué par le moteur du jeu
 // Le film d'ouverture, une fois que tout le reste est en place.
 try{ Cine.charger(); Cine.amorce();
   // au lancement, le menu dit s'il y a une ville à reprendre
