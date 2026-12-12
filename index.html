@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v158</div>
+      <div class="menu-foot">Prototype · v159</div>
     </div>
   </div>
 
@@ -9079,10 +9079,15 @@ const Budget = {
     // bien trié part au centre de tri, le reste reste dans le bac gris
     A.forEach(m => { if(m.bascule && (!m.requiert || A.some(x => x.id === m.requiert))) m.bascule.forEach(([de, canal, r, taux]) => {
       const d = Math.min(q[de], r * this.KG_HAB_JOUR), t = Math.min(1, taux + (bonus.rec || 0)); q[de] -= d * t; F[canal] += d * t; }); });
+    // (v159) nos installations ont une capacité, en tonnes par jour : on la ramène en kg par habitant
+    const hab = Math.max(1, game && game.population != null ? game.population : 1000), libre = {};
+    A.forEach(m => { if(m.cap) libre[m.id] = Mesures.capOf(m) * 1000 / hab; });
     Object.entries(q).forEach(([k, kg]) => {
       let reste = kg;
       A.forEach(m => { const c = m.capte && m.capte[k]; if(!c) return;
-        const taux = Math.min(1, c + (m.canal !== 'incin' ? (bonus[k] || 0) : 0)), pris = reste * taux;
+        const taux = Math.min(1, c + (m.canal !== 'incin' ? (bonus[k] || 0) : 0));
+        let pris = reste * taux;
+        if(libre[m.id] != null){ pris = Math.min(pris, libre[m.id]); libre[m.id] -= pris; }
         F[m.canal] += pris; reste -= pris; });
       F.enf += reste;
     });
@@ -9178,12 +9183,14 @@ const Budget = {
     const rend = Math.min(E.rendMax, E.rend0 + A.reduce((n, m) => n + (m.rend || 0), 0));
     const achete = conso / rend, fuites = achete - conso;
     const station = A.some(m => m.assain), neuf = A.some(m => m.renove);
-    const achatC = achete * E.achat, assainC = conso * (station ? E.assainStation : E.assainInterco);
+    const capSt = station ? A.filter(m => m.assain).reduce((n, m) => n + (m.capM3 ? Mesures.capOf(m) : 1e9), 0) : 0;
+    const traiteSt = Math.min(conso, capSt);
+    const achatC = achete * E.achat, assainC = traiteSt * E.assainStation + (conso - traiteSt) * E.assainInterco;
     const entretienC = achete * (neuf ? E.entretienNeuf : E.entretien);
     const autresC = A.reduce((n, m) => n + (m.coutEau || 0), 0);
     const cout = achatC + assainC + entretienC + autresC;
     const prix = this.prixEau(), gain = conso * prix;
-    return { hab, conso, menages, autres, rend, achete, fuites, fuite: 1 - rend, station, neuf, achatC, assainC, entretienC, autresC,
+    return { hab, conso, menages, autres, rend, achete, fuites, fuite: 1 - rend, station, neuf, traiteSt, capSt, achatC, assainC, entretienC, autresC,
              cout, gain, prix, coutHab: hab > 0 ? cout / hab : 0, regie: false };
   },
   // (v144) la pollution de l'air, de 0 (air pur) à 100 (très polluée)
@@ -9729,7 +9736,7 @@ const Mesures = {
       cout: 650000, rend: 0.20, renove: true, satisf: 1 },
     { id: 'epuration', dom: 'eau', bat: true, ico: '🏭', nom: "Construire une station d'épuration",
       txt: "Les eaux usées de la commune (douches, éviers, toilettes) sont traitées chez nous, au lieu de payer l'intercommunalité pour le faire. Il faut une équipe pour la faire tourner, et ça sent un peu.",
-      cout: 500000, assain: true, pollution: 2, satisf: 1 },
+      cout: 500000, assain: true, capM3: 250, pollution: 2, satisf: 1 },
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
       txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
@@ -9744,17 +9751,33 @@ const Mesures = {
       capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incin', satisf: 1 },
     { id: 'recyclage', dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un centre de recyclage', etape: 1, quoi: 'de recyclables',
       txt: "Notre propre centre de tri, avec ses bacs jaunes : la commune trie elle-même ses recyclables et revend les matières (papier, carton, verre, métaux). Il remplace le centre de tri de la région.",
-      cout: 400000, capte: { rec: 0.75 }, canal: 'recy', remplace: 'tri', effet: { collecte: 0.03, admin: 0.02 }, satisf: 2 },
+      cout: 400000, cap: 0.3, capte: { rec: 0.75 }, canal: 'recy', remplace: 'tri', effet: { collecte: 0.03, admin: 0.02 }, satisf: 2 },
     { id: 'compostage', dom: 'dechets', bat: true, ico: '🌱', nom: 'Construire un centre de compostage', etape: 2, quoi: 'de déchets organiques',
       txt: "Notre plateforme de compostage, et un bac marron pour chaque foyer : les restes de repas et les déchets verts deviennent un compost vendu aux agriculteurs. Elle remplace la plateforme de la région.",
-      cout: 180000, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', remplace: 'organiques', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3, satisf: 2 },
+      cout: 180000, cap: 0.3, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', remplace: 'organiques', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3, satisf: 2 },
     { id: 'incinerateur', dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un incinérateur', etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
       txt: "Notre propre usine d'incinération : tout ce qui n'est pas trié ni composté (recyclables, organiques, résiduels), le nôtre et celui des communes voisines qui nous paient, y est brûlé, et la chaleur est revendue. Les déchets ultimes, eux, ne brûlent pas. Très cher à construire, et sa cheminée fume. Il remplace l'incinérateur de la région.",
-      cout: 1200000, capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, pollution: 40, satisf: -6 },
+      cout: 1200000, cap: 1.0, capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, pollution: 40, satisf: -6 },
     { id: 'enfouissement', dom: 'dechets', bat: true, ico: '⛰️', nom: "Construire un centre d'enfouissement", etape: 4, quoi: 'de déchets (les ultimes et tout ce qui reste)',
       txt: "Notre propre décharge, dans un casier étanche : les déchets ultimes, et tout ce qui n'est ni trié, ni composté, ni brûlé, y sont enterrés. On ne paie plus la région, mais la taxe de l'État reste due, et ça ne compte pas pour les 10 % qu'il exige. Ça sent, les mouettes tournent autour.",
-      cout: 900000, capte: { rec: 1, ali: 1, org: 1, res: 1, ult: 1 }, canal: 'enfc', effet: { admin: 0.02 }, pollution: 12, satisf: -8 }
+      cout: 900000, cap: 1.2, capte: { rec: 1, ali: 1, org: 1, res: 1, ult: 1 }, canal: 'enfc', effet: { admin: 0.02 }, pollution: 12, satisf: -8 }
   ],
+  // (v159) la taille d'une installation : chaque agrandissement double sa capacité (autant de fois qu'on veut)
+  AGRANDIR: 0.6,           // un agrandissement coûte 60 % du prix de la construction
+  niveau(id){ const r = Budget.etat().mesures[id]; if(!r) return 0; let n = r.niveau || 0; if(r.agrandi && this.quand() >= r.agrandi.debut) n = r.agrandi.n; return n; },
+  capOf(m){ return (m.cap || m.capM3 || 0) * Math.pow(2, this.niveau(m.id)); },
+  agrandir(id){
+    const m = this.de(id), r = Budget.etat().mesures[id];
+    if(!m || !r || !this.prise(id) || (r.agrandi && this.quand() < r.agrandi.debut)) return;
+    const cout = Math.round(m.cout * this.AGRANDIR);
+    if(!Budget.peutFinancer(cout)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(cout)); return; }
+    Budget.financer(cout);
+    r.niveau = this.niveau(id);
+    r.agrandi = { n: r.niveau + 1, chantier: Jour.minuitApres(Date.now()), debut: Jour.minuitApres(Date.now()) + JOUR_MS };
+    UI.toast(`${m.ico} ${m.nom} : agrandissement voté. Chantier demain, deux fois plus grand après-demain.`);
+    if(typeof Son !== 'undefined') Son.joue('clic');
+    SaveSystem.saveCurrent(); UI.refreshHud(); this.rendre();
+  },
   // une mesure est en vigueur à partir de son jour d'entrée (le lendemain, ou le surlendemain pour une construction)
   REF: 0,
   quand(){ return this.REF || Date.now(); },
@@ -9942,6 +9965,8 @@ const Mesures = {
     e.querySelector('#mz-corps').addEventListener('click', ev => {
       const b = ev.target.closest('[data-prendre]');
       if(b) this.prendre(b.dataset.prendre);
+      const ag = ev.target.closest('[data-agrandir]');
+      if(ag){ this.agrandir(ag.dataset.agrandir); return; }
       const an = ev.target.closest('[data-annuler]');
       if(an){ this.annuler(an.dataset.annuler); return; }
       if(ev.target.closest('[data-subv]')) Subvention.envoyer();
@@ -10061,7 +10086,10 @@ const Mesures = {
       const hab = game.population != null ? game.population : Housing.target();
       const t = hab * (pris ? Budget.flux().F[m.canal] : Budget.flux(m.id).F[m.canal]) / 1000;
       const P = Budget.FILIERES[m.canal], pt = P.t + P.taxe;
-      effet.push(`prend ${t.toFixed(2).replace('.', ',')} t ${m.quoi || 'de déchets'} par jour`);
+      const f2 = x => x.toFixed(2).replace('.', ',');
+      const cp = this.capOf(m);
+      effet.push(m.cap ? `prend ${f2(t)} t ${m.quoi || 'de déchets'} par jour, sur ${f2(cp)} t possibles${t >= cp - 0.005 ? ' : plein, le reste continue ailleurs' : ''}`
+                       : `prend ${f2(t)} t ${m.quoi || 'de déchets'} par jour`);
       effet.push(pt < 0 ? `rapporte ${rond(-pt)} € la tonne` : `${rond(pt)} € la tonne${P.taxe ? ` (dont ${rond(P.taxe)} € de taxe)` : ''}`);
     }
     if(m.capte || m.reduit || m.bascule){ const avant = Budget.enfouis(), apres = Budget.enfouis(m.id); if(!pris && avant - apres > 0.001) effet.push(`−${rond((avant - apres) * 100)} % de déchets enfouis`); }
@@ -10072,7 +10100,7 @@ const Mesures = {
       if(!m.assain && b.cout < a.cout - 1) effet.push(`coût de l'eau −${rond((1 - b.cout / a.cout) * 100)} %`);
     }
     if(m.assain){ const E = Budget.EAU, W = Budget.eau(pris ? null : m.id);
-      effet.push(`traite ${Math.round(W.conso)} m³ d'eaux usées par jour`);
+      effet.push(`traite ${Math.round(Math.min(W.conso, this.capOf(m)))} m³ d'eaux usées par jour, sur ${this.capOf(m)} m³ possibles${W.conso > this.capOf(m) ? ` : plein, la région traite les ${Math.round(W.conso - this.capOf(m))} m³ de trop` : ''}`);
       effet.push(`${E.assainStation.toFixed(2).replace('.', ',')} € le m³ (la région : ${E.assainInterco.toFixed(2).replace('.', ',')} €)`); }
     if(m.pollution && !pris) effet.push(`+${rond(m.pollution)} % de pollution de l'air`);
     if(m.remplace && !pris) effet.push(`remplace : ${this.de(m.remplace).nom.toLowerCase()}`);
@@ -10083,6 +10111,9 @@ const Mesures = {
     const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
     const bout = pris && !m.bat ? (r.fin ? `<div class="attente tap stop" data-annuler="${m.id}">S'arrête demain<small>toucher pour la garder</small></div>`
                                          : `<div class="ok tap" data-annuler="${m.id}">✓ En vigueur<small>toucher pour l'arrêter</small></div>`)
+      : pris && (m.cap || m.capM3) ? (r.agrandi && this.quand() < r.agrandi.debut
+          ? `<div class="attente">Agrandissement : ${Date.now() >= r.agrandi.chantier ? 'en chantier, deux fois plus grand demain' : 'chantier demain, deux fois plus grand après-demain'}</div>`
+          : `<div class="ok" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">✓ En service${this.niveau(m.id) ? ` · taille ×${Math.pow(2, this.niveau(m.id))}` : ''}<span class="go${Budget.peutFinancer(Math.round(m.cout * this.AGRANDIR)) ? '' : ' off'}" data-agrandir="${m.id}" style="margin:0 0 0 auto;padding:6px 12px">Agrandir ×2 · ${eur(Math.round(m.cout * this.AGRANDIR))}</span></div>`)
       : pris ? `<div class="ok">✓ En service</div>`
       : attente && !m.bat ? `<div class="attente tap" data-annuler="${m.id}">${attente}<small>toucher pour annuler</small></div>`
       : attente ? `<div class="attente">${attente}</div>`
