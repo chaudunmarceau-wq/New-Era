@@ -61,7 +61,7 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
         papier = _n(nt, 'ShaderNodeTexNoise'); papier.inputs['Scale'].default_value = 60; papier.inputs['Detail'].default_value = 8
         L.new(tc.outputs['Object'], papier.inputs['Vector'])
         pm = _n(nt, 'ShaderNodeMapRange'); pm.inputs[3].default_value = 0.95; pm.inputs[4].default_value = 1.03; L.new(papier.outputs['Fac'], pm.inputs[0])
-        hs = _n(nt, 'ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = 0.95; L.new(base.outputs[0], hs.inputs['Color'])
+        hs = _n(nt, 'ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = 1.15; L.new(base.outputs[0], hs.inputs['Color'])
         c = mul(hs.outputs[0], cr.outputs[0])
         mrc = _n(nt, 'ShaderNodeCombineColor'); [L.new(mr.outputs[0], mrc.inputs[i]) for i in range(3)]
         pmc = _n(nt, 'ShaderNodeCombineColor'); [L.new(pm.outputs[0], pmc.inputs[i]) for i in range(3)]
@@ -107,12 +107,14 @@ PAL = {
                       tuile='E2582E', tuile2='C4401E', ardoise='4A64A8', bois='B0703A', boisF='7A4A22', volet='2F9BE0', porte='D2412A',
                       feuille='3FB04A', feuille2='66CC4A', tronc='8A5A30', fleur1='FF4F7A', fleur2='FFE040', fleur3='FFFFFF', vitre='7FD4F4', cadre='FFFFFF',
                       drapeau='2F7AF0', or_='FFD040', haie='2F9A40', eau='5FD0F0'),
-    'aquarelle': dict(herbe='8FB878', herbe2='A9C98A', terre='C8B08A', pave='DCD0B8', pave2='C2B49A', mur='EFE4CF', mur2='E2D2B4', pierre='B8B0A2',
-                      tuile='C9785A', tuile2='B0624A', ardoise='6E7E98', bois='9A7A5A', boisF='6E5640', volet='7FA2B8', porte='A8665A',
-                      feuille='6E9E62', feuille2='8DB874', tronc='7A6248', fleur1='E88A9A', fleur2='EED27A', fleur3='FAF6EE', vitre='A8C8D8', cadre='F4EFE6',
-                      drapeau='6E92C8', or_='D8BE7A', haie='5E8E56', eau='8EC0D0'),
+    'aquarelle': dict(herbe='7DB65A', herbe2='A3CE6C', terre='C9A47A', pave='E2D3B4', pave2='C7B192', mur='F3E6CC', mur2='E8D3AE', pierre='BCB1A0',
+                      tuile='D6704A', tuile2='BC5A3C', ardoise='5F7AA6', bois='A6784E', boisF='6E5038', volet='5E9CC4', porte='B85A48',
+                      feuille='5A9E48', feuille2='88C05A', tronc='7A5A40', fleur1='F07A92', fleur2='F6D45A', fleur3='FFFBF2', vitre='9CCDE6', cadre='FAF4EA',
+                      drapeau='4E86D0', or_='E6C468', haie='4C8C48', eau='7EC6DE'),
 }[STYLE]
-M = {k: matiere(k, v, grain=0.14 if k in ('herbe', 'herbe2', 'feuille', 'feuille2', 'haie') else 0.09,
+# (la végétation détaillée : des tons en plus, pour tous les styles)
+for k2, v2 in dict(feuille3='3C7440', feuilleJ='B6D46A', herbe3='5E9A48', fleur4='A98AD8', fleur5='F29A4A', mousse='8AA85A', tronc2='5E4632').items(): PAL.setdefault(k2, v2)
+M = {k: matiere(k, v, grain=0.14 if k in ('herbe', 'herbe2', 'herbe3', 'feuille', 'feuille2', 'feuille3', 'feuilleJ', 'haie') else 0.09,
                 nuit=('FFD37A' if k == 'vitre' else None)) for k, v in PAL.items()}
 
 # ------------------------------------------------------------------ outils : des blocs posés, tournés, arrondis
@@ -171,26 +173,104 @@ def fenetre(nom, x, y, z, w, h, face='+x', volets=True, jardiniere=False):
             cx, cy = p(-w / 2 + (k + 0.5) * w / 6, 0.13)
             boule(nom + '_f%d' % k, 0.045, cx, cy, z - 0.05, random.choice(['fleur1', 'fleur1', 'fleur2', 'feuille2']), sub=2)
 
-def arbre(nom, x, y, h=1.6, r=0.6):
-    """Un arbre généreux : tronc qui s'évase, houppier en grappes de boules."""
-    cyl(nom + '_t', 0.11, h * 0.5, x, y, 0.0, 'tronc', seg=10, r2=0.07)
-    cyl(nom + '_pied', 0.17, 0.1, x, y, 0.0, 'tronc', seg=10, r2=0.11)
-    for i in range(7):
-        a = i / 7 * 6.283 + random.random(); rr = r * random.uniform(0.5, 0.68)
-        boule(nom + '_h%d' % i, rr, x + math.cos(a) * r * 0.45, y + math.sin(a) * r * 0.45, h * 0.55 + random.uniform(0, 0.25), random.choice(['feuille', 'feuille2']), sub=2)
-    boule(nom + '_hc', r * 0.75, x, y, h * 0.78, 'feuille2', sub=3)
-def buisson(nom, x, y, r=0.22, fleurs=True):
-    for i in range(3): boule(nom + '%d' % i, r * random.uniform(0.7, 1), x + random.uniform(-r, r) * 0.5, y + random.uniform(-r, r) * 0.5, r * 0.6, random.choice(['feuille', 'haie']), sub=2)
+from mathutils import noise as NZ
+def amas(nom, r, x, y, z, m, sx=1, sy=1, sz=1, rugo=0.22, sub=3, graine=0):
+    """Une touffe de feuillage : une sphère cabossée (bosses de feuilles), pas une boule lisse."""
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    o3 = Vector((graine * 3.1, graine * 1.7, graine * 2.3))
+    for v in bm.verts:
+        n = v.co.normalized()
+        d = 1 + rugo * (NZ.noise(n * 2.2 + o3) * 0.7 + NZ.noise(n * 5.5 + o3) * 0.45)
+        v.co = Vector((n.x * r * sx * d, n.y * r * sy * d, n.z * r * sz * d))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    o = K._obj(nom, bm, M[m] if isinstance(m, str) else m, smooth=True)
+    o.location = (x, y, z); return o
+
+def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'):
+    """Un arbre détaillé : tronc noueux qui s'évase, branches maîtresses, houppier fait de 30 à 40 touffes
+    (sombres au cœur, claires au soleil), quelques feuilles dorées au sommet."""
+    g = random.random() * 100
+    cyl(nom + '_pied', 0.2, 0.14, x, y, 0.0, 'tronc', seg=12, r2=0.12)
+    cyl(nom + '_t', 0.12, h * 0.55, x, y, 0.1, 'tronc', seg=12, r2=0.08)
+    for i in range(3):   # les racines
+        a = i * 2.1 + g; bloc(nom + '_rac%d' % i, 0.26, 0.07, 0.06, x + math.cos(a) * 0.14, y + math.sin(a) * 0.14, 0.0, 'tronc2', rz=a, bev=0.02)
+    if sorte == 'sapin':
+        for i in range(6):
+            t = i / 6; rr = r * (1.05 - t * 0.85)
+            amas(nom + '_s%d' % i, rr, x, y, h * (0.32 + t * 0.62), random.choice(['feuille3', 'feuille']), sz=0.45, rugo=0.3, sub=3, graine=g + i)
+        amas(nom + '_cime', r * 0.18, x, y, h * 1.02, 'feuille', sz=1.4, rugo=0.2, sub=2, graine=g)
+        return
+    for i in range(3):   # les branches maîtresses
+        a = i * 2.2 + g; bloc(nom + '_br%d' % i, 0.06, 0.06, r * 0.7, x + math.cos(a) * 0.12, y + math.sin(a) * 0.12, h * 0.5, 'tronc', rx=math.sin(a) * -0.7, ry=math.cos(a) * 0.7, bev=0.02)
+    hc = h * 0.78
+    amas(nom + '_coeur', r * 0.82, x, y, hc, 'feuille3', sz=0.82, rugo=0.18, graine=g)
+    n = 34
+    for i in range(n):
+        u = random.uniform(-1, 1); a = random.uniform(0, 6.283); q = math.sqrt(1 - u * u)
+        px, py, pz = math.cos(a) * q, math.sin(a) * q, u * 0.8
+        if pz < -0.55: continue
+        haut = (pz + 0.55) / 1.35
+        m = 'feuilleJ' if haut > 0.8 and random.random() < 0.5 else ('feuille2' if haut > 0.45 else ('feuille' if haut > 0.15 else 'feuille3'))
+        amas(nom + '_f%d' % i, r * random.uniform(0.26, 0.38), x + px * r * 0.82, y + py * r * 0.82, hc + pz * r * 0.82, m, rugo=0.3, sub=2, graine=g + i)
+
+def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
+    """Un buisson rond, en cinq touffes cabossées, piqué de fleurs."""
+    g = random.random() * 100
+    amas(nom + '_c', r, x, y, r * 0.55, 'feuille3', sz=0.75, rugo=0.2, sub=2, graine=g)
+    for i in range(5):
+        a = i * 1.26 + g
+        amas(nom + '_%d' % i, r * random.uniform(0.5, 0.65), x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.55, r * random.uniform(0.55, 0.85), random.choice(['feuille', 'feuille2', 'haie']), rugo=0.3, sub=2, graine=g + i)
     if fleurs:
-        for i in range(5): boule(nom + 'f%d' % i, 0.04, x + random.uniform(-r, r), y + random.uniform(-r, r), r * 1.05, random.choice(['fleur1', 'fleur2', 'fleur3']), sub=1)
+        c = coul or random.choice(['fleur1', 'fleur2', 'fleur3', 'fleur4'])
+        for i in range(14):
+            u = random.uniform(0.1, 1); a = random.uniform(0, 6.283)
+            boule(nom + '_fl%d' % i, 0.03, x + math.cos(a) * r * 0.85 * u, y + math.sin(a) * r * 0.85 * u, r * (0.75 + 0.45 * (1 - u)), c, sub=1)
+
+def gazon(nom, zones, n=1600, exclure=None):
+    """Des milliers de brins d'herbe en touffes, dans un seul objet (trois tons)."""
+    for ton, frac in (('herbe3', 0.35), ('herbe', 0.4), ('herbe2', 0.25)):
+        bm = bmesh.new()
+        for t in range(int(n * frac / 5)):
+            x0, x1, y0, y1 = random.choice(zones)
+            cx, cy = random.uniform(x0, x1), random.uniform(y0, y1)
+            if exclure and exclure(cx, cy): continue
+            for b in range(5):
+                a = random.uniform(0, 6.283); h = random.uniform(0.06, 0.15); w = random.uniform(0.012, 0.02)
+                bx, by = cx + random.uniform(-0.05, 0.05), cy + random.uniform(-0.05, 0.05)
+                px, py = -math.sin(a) * w, math.cos(a) * w
+                tip = (bx + math.cos(a) * h * 0.35, by + math.sin(a) * h * 0.35, h)
+                v1 = bm.verts.new((bx - px, by - py, 0)); v2 = bm.verts.new((bx + px, by + py, 0)); v3 = bm.verts.new(tip)
+                bm.faces.new((v1, v2, v3))
+        o = K._obj(nom + '_' + ton, bm, M[ton]); o["ne_sans_encre"] = True
+
+def fleurs_champ(nom, zones, n=160, exclure=None):
+    """Des fleurs des champs dans l'herbe : pâquerettes, boutons d'or, coquelicots, campanules."""
+    for c in ('fleur3', 'fleur2', 'fleur1', 'fleur4'):
+        bm = bmesh.new()
+        for i in range(n // 4):
+            x0, x1, y0, y1 = random.choice(zones); cx, cy = random.uniform(x0, x1), random.uniform(y0, y1)
+            if exclure and exclure(cx, cy): continue
+            r = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.028)
+            for v in r['verts']: v.co = Vector((v.co.x + cx, v.co.y + cy, v.co.z * 0.6 + random.uniform(0.07, 0.13)))
+        o = K._obj(nom + '_' + c, bm, M[c]); o["ne_sans_encre"] = True
+
+def lierre(nom, x0, y0, x1, y1, z0, z1, n=26):
+    """Du lierre qui grimpe sur un mur, en petites touffes plaquées."""
+    for i in range(n):
+        t = random.random(); zz = z0 + (z1 - z0) * random.random() ** 1.6
+        amas(nom + '%d' % i, random.uniform(0.07, 0.12), x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, zz, random.choice(['feuille', 'feuille3', 'feuille2']), sx=0.6 if x0 == x1 else 1, sy=0.6 if y0 == y1 else 1, rugo=0.35, sub=2, graine=i)
 
 # ------------------------------------------------------------------ la scène : un bout de carte de 3×3 cases
 K.debut('COL_DA_' + STYLE)
 S = 3 * T; H = S / 2
 bloc('Sol', S, S, 0.12, 0, 0, -0.12, 'herbe', bev=0.05)
 bloc('SolBord', S + 0.06, S + 0.06, 0.3, 0, 0, -0.42, 'terre', bev=0.05)
-for i in range(26):   # des touffes et taches d'herbe plus claires
-    boule('Touffe%d' % i, random.uniform(0.08, 0.16), random.uniform(-H + 0.2, H - 0.2), random.uniform(-H + 0.2, H - 0.2), 0.0, 'herbe2', sz=0.35, sub=2)
+# l'herbe : des milliers de brins et des fleurs des champs, sauf sous les bâtiments et sur le chemin
+def occupe(x, y):
+    return (-2.5 < x < 0.5 and -0.85 < y < 2.65) or (0.9 < x < 2.5 and 0.85 < y < 2.25) or (-0.25 < x < 2.8 and -2.7 < y < -1.95) or (-0.3 < x < 0.6 and -2.2 < y < 0.0)
+ZONES = [(-H + 0.1, H - 0.1, -H + 0.1, H - 0.1)]
+gazon('Gazon', ZONES, n=2600, exclure=occupe)
+fleurs_champ('Fleurs', ZONES, n=200, exclure=occupe)
 # le chemin pavé qui mène à la mairie, pierre par pierre
 for i in range(9):
     for j in range(3):
@@ -250,11 +330,14 @@ fenetre('H_F3', HX + 0.35, HY - 0.66, 1.08, 0.3, 0.38, '-y', volets=True)
 fenetre('H_F4', HX + 0.71, HY, 0.45, 0.28, 0.36, '+x', volets=True); fenetre('H_F5', HX + 0.76, HY, 1.12, 0.28, 0.36, '+x', volets=True, jardiniere=True)
 cyl('H_Lanterne', 0.05, 0.12, HX + 0.65, HY - 0.68, 0.7, 'or_', seg=8)
 # --- la carte autour : arbres, haie, clôture, fleurs, un banc, un lampadaire, une fontaine
-arbre('A1', -3.0, -2.7, 1.9, 0.7); arbre('A2', 2.95, 3.0, 1.7, 0.6); arbre('A3', -3.0, 3.0, 2.1, 0.75)
-for i in range(7): buisson('Haie%d' % i, 0.25 + i * 0.36, 2.95, 0.2, fleurs=False)
+arbre('A1', -2.85, -2.65, 2.0, 0.78); arbre('A2', 2.9, 2.95, 1.8, 0.68); arbre('A3', -2.95, 2.95, 2.3, 0.62, sorte='sapin')
+arbre('A4', 3.0, -2.95, 1.5, 0.5)
+for i in range(7): buisson('Haie%d' % i, 0.25 + i * 0.36, 2.95, 0.2, fleurs=(i % 3 == 0), coul='fleur3')
+lierre('Lierre', MX - 1.31, MY - 1.6, MX - 1.31, MY - 0.4, 0.25, 1.7)
+for i, (x, y, c) in enumerate([(0.95, 0.85, 'fleur1'), (2.55, 0.85, 'fleur4'), (0.55, -0.5, 'fleur2')]): buisson('PiedMur%d' % i, x, y, 0.18, coul=c)
 for i in range(9): cyl('Pique%d' % i, 0.03, 0.32, 0.9 + i * 0.3, 0.5, 0.0, 'cadre', seg=6)
 bloc('Lisse', 2.5, 0.03, 0.04, 2.1, 0.5, 0.22, 'cadre', bev=0)
-for i, (x, y) in enumerate([(2.9, -1.0), (-2.9, -1.4), (0.6, -3.0), (3.05, 0.2)]): buisson('Fl%d' % i, x, y, 0.22)
+for i, (x, y) in enumerate([(2.9, -1.0), (-2.9, -1.4), (0.6, -3.05), (3.05, 0.2), (-1.6, -2.95)]): buisson('Fl%d' % i, x, y, 0.24)
 bloc('Banc', 0.55, 0.16, 0.05, 2.4, -1.55, 0.2, 'bois', bev=0.02); bloc('BancD', 0.55, 0.04, 0.18, 2.4, -1.47, 0.25, 'bois', bev=0.02)
 for s in (1, -1): bloc('BancP%d' % s, 0.04, 0.14, 0.2, 2.4 + s * 0.22, -1.55, 0.0, 'boisF', bev=0)
 cyl('Lamp', 0.035, 1.25, 0.95, -1.2, 0.0, 'boisF', seg=8); cyl('LampPied', 0.08, 0.12, 0.95, -1.2, 0.0, 'boisF', seg=8)
