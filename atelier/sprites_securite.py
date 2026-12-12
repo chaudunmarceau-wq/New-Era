@@ -23,12 +23,11 @@ def basis():
 K.debut('COL_VoiturePolice')
 L, W = 0.86, 0.36
 K.box('Caisse', W, L, 0.16, 0, 0, 0.07, blanc, bev=0.03)
-K.box('Habitacle', W * 0.9, L * 0.48, 0.13, 0, -0.04, 0.23, blanc, bev=0.03)
+K.box('Habitacle', W * 0.9, L * 0.5, 0.13, 0, -0.06, 0.23, blanc, bev=0.03)
 K.box('Vitres', W * 0.92, L * 0.44, 0.09, 0, -0.04, 0.245, vitre, bev=0.02)
 K.box('Toit', W * 0.86, L * 0.4, 0.03, 0, -0.04, 0.35, blanc, bev=0.01)
 K.box('BandeBleue', W + 0.006, L * 0.9, 0.045, 0, 0, 0.12, bleu)
 K.box('BandeJaune', W + 0.008, L * 0.9, 0.014, 0, 0, 0.105, jaune)
-K.box('Capot_bleu', W * 0.6, 0.12, 0.004, 0, L * 0.34, 0.232, bleu)
 # la rampe de gyrophares sur le toit
 K.box('Rampe', W * 0.7, 0.07, 0.035, 0, -0.02, 0.38, gris)
 K.box('GyroG', 0.1, 0.065, 0.04, -0.09, -0.02, 0.405, gyroB, bev=0.01)
