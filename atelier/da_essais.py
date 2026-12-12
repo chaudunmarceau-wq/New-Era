@@ -120,6 +120,7 @@ random.seed(4)
 def bloc(nom, sx, sy, sz, x, y, z, m, rx=0, ry=0, rz=0, bev=0.0, seg=3):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts: v.co = Vector(((1 if v.co.x > 0 else -1) * sx / 2, (1 if v.co.y > 0 else -1) * sy / 2, sz if v.co.z > 0 else 0.0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     o = K._obj(nom, bm, M[m] if isinstance(m, str) else m, bev=bev, seg=seg)
     o.location = (x, y, z); o.rotation_euler = Euler((rx, ry, rz)); return o
 def boule(nom, r, x, y, z, m, sx=1, sy=1, sz=1, sub=3):
