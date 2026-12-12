@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v156</div>
+      <div class="menu-foot">Prototype · v157</div>
     </div>
   </div>
 
@@ -10123,8 +10123,8 @@ const Mesures = {
     const g = (...k) => k.reduce((n, x) => n + (F[x] || 0), 0);
     return `<div class="mz-bilan">
       ${this.tuile('🗑️', 'Consommation', t.toFixed(2).replace('.', ',') + ' t <small>par jour</small>', [['Par habitant', Math.round(C.flux.total * 1000) + ' g par jour'], ['Par an', Math.round(t * 365).toLocaleString('fr-FR') + ' tonnes']])}
-      ${this.tuile('💶', 'Gain', e(gain) + ' <small>par jour</small>', [["Taxe d'enlèvement des ordures", Budget.teom().toFixed(2).replace('.', ',') + ' € par habitant']])}
-      ${this.tuile('🧾', 'Coût', e(cout) + ' <small>par jour</small>', [['Collecte (camion, bacs)', e(collecte)], ['Traitement', e(trait)], ['Taxes (enfouissement, incinération)', e(taxes)]])}
+      ${this.tuile('💶', 'Gain', e(gain) + ' <small>par jour</small>', Math.round(gain / Math.max(0.01, t)).toLocaleString('fr-FR') + ' € la tonne')}
+      ${this.tuile('🧾', 'Coût', e(cout) + ' <small>par jour</small>', Math.round(cout / Math.max(0.01, t)).toLocaleString('fr-FR') + ' € la tonne')}
     </div>
     <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan des déchets : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par jour</div>
     ${this.barre("Où partent nos déchets (l'État veut 10 % enfouis au plus)", [
