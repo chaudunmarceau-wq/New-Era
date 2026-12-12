@@ -22,6 +22,25 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
     m = bpy.data.materials.get(name)
     if m: bpy.data.materials.remove(m)
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); L = nt.links
+    if STYLE == 'doux':
+        # (esprit « jouet en pâte douce ») : une vraie lumière, des matières lisses et mates, pas de grain ni de contour
+        out = _n(nt, 'ShaderNodeOutputMaterial'); bs = _n(nt, 'ShaderNodeBsdfPrincipled')
+        L.new(bs.outputs[0], out.inputs[0])
+        m['ne_base'] = hexc; m['ne_nuit'] = nuit or ''; m.diffuse_color = (*A.srgb(hexc), 1)
+        if emit:
+            bs.inputs['Emission Color'].default_value = (*A.srgb(emit), 1); bs.inputs['Emission Strength'].default_value = 3.0
+        bs.inputs['Base Color'].default_value = (*A.srgb(hexc), 1)
+        bs.inputs['Roughness'].default_value = 0.08 if nom in ('vitre', 'eau') else 0.72
+        try: bs.inputs['Specular IOR Level'].default_value = 0.35
+        except Exception: pass
+        if nom in ('herbe',):
+            # un gazon tondu : de grandes taches douces, à peine visibles
+            tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.9; nz.inputs['Detail'].default_value = 1
+            L.new(tc.outputs['Object'], nz.inputs['Vector'])
+            cr = _n(nt, 'ShaderNodeValToRGB'); E = cr.color_ramp.elements
+            E[0].position, E[0].color = 0.4, (*A.srgb(hexc), 1); E[1].position, E[1].color = 0.62, (*A.srgb(PAL_DOUX['herbe2']), 1)
+            L.new(nz.outputs['Fac'], cr.inputs[0]); L.new(cr.outputs[0], bs.inputs['Base Color'])
+        return m
     out = _n(nt, 'ShaderNodeOutputMaterial'); em = _n(nt, 'ShaderNodeEmission')
     L.new(em.outputs[0], out.inputs[0])
     m['ne_base'] = hexc; m['ne_nuit'] = nuit or ''; m.diffuse_color = (*A.srgb(hexc), 1)
@@ -106,7 +125,12 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
     L.new(c, em.inputs[0])
     return m
 
+PAL_DOUX = dict(herbe='8ACB5C', herbe2='A2D872', terre='D9B585', pave='F2E6CE', pave2='E0CFAE', mur='FFF4E0', mur2='F7E3C2', pierre='D9CFBE',
+                tuile='EC8560', tuile2='DC7050', ardoise='7096D2', bois='CC9A6C', boisF='8E6648', volet='6CC6DA', porte='E07060',
+                feuille='5DB653', feuille2='86CF5F', tronc='A97A52', fleur1='FF8FAA', fleur2='FFE46E', fleur3='FFFFFF', vitre='BFE8F6', cadre='FFFFFF',
+                drapeau='5E9BE8', or_='F4D070', haie='54AA50', eau='8CDDEE')
 PAL = {
+    'doux': PAL_DOUX,
     'peint':     dict(herbe='79C04A', herbe2='9BD45A', terre='C9A26A', pave='D8C7A6', pave2='BFAA88', mur='F4E3C3', mur2='EAD2A8', pierre='B9AE9C',
                       tuile='D2603A', tuile2='B84A2E', ardoise='5B6A8A', bois='9C6A3E', boisF='6E4628', volet='4F93C9', porte='B5452F',
                       feuille='4FA048', feuille2='7CC24E', tronc='7A5232', fleur1='F25C7A', fleur2='FFD34E', fleur3='FFFFFF', vitre='8EC9E8', cadre='FFFFFF',
@@ -131,7 +155,11 @@ def bloc(nom, sx, sy, sz, x, y, z, m, rx=0, ry=0, rz=0, bev=0.0, seg=3):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts: v.co = Vector(((1 if v.co.x > 0 else -1) * sx / 2, (1 if v.co.y > 0 else -1) * sy / 2, sz if v.co.z > 0 else 0.0))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    o = K._obj(nom, bm, M[m] if isinstance(m, str) else m, bev=bev, seg=seg)
+    if STYLE == 'doux':
+        bev = min(0.12, max(bev * 1.6, min(sx, sy, sz) * 0.22, 0.012)); seg = 4
+    o = K._obj(nom, bm, M[m] if isinstance(m, str) else m, smooth=(STYLE == 'doux'), bev=bev, seg=seg)
+    if STYLE == 'doux' and o.modifiers.get('Bevel'):
+        o.modifiers['Bevel'].harden_normals = True; o.modifiers['Bevel'].limit_method = 'NONE'
     o.location = (x, y, z); o.rotation_euler = Euler((rx, ry, rz)); return o
 def boule(nom, r, x, y, z, m, sx=1, sy=1, sz=1, sub=3):
     return K.sphere(nom, r, x, y, z, M[m] if isinstance(m, str) else m, sx=sx, sy=sy, sz=sz, sub=sub)
@@ -234,7 +262,39 @@ def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
             u = random.uniform(0.1, 1); a = random.uniform(0, 6.283)
             boule(nom + '_fl%d' % i, 0.03, x + math.cos(a) * r * 0.85 * u, y + math.sin(a) * r * 0.85 * u, r * (0.75 + 0.45 * (1 - u)), c, sub=1)
 
+if STYLE == 'doux':
+    def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'):
+        g = random.random() * 100
+        cyl(nom + '_t', 0.13, h * 0.55, x, y, 0.0, 'tronc', seg=16, r2=0.1)
+        if sorte == 'sapin':
+            for i in range(3):
+                t = i / 3; rr = r * (1.0 - t * 0.55)
+                amas(nom + '_s%d' % i, rr, x, y, h * (0.42 + t * 0.32), 'feuille' if i % 2 else 'feuille2', sz=0.62, rugo=0.03, sub=4, graine=g + i)
+            return
+        amas(nom + '_h0', r, x, y, h * 0.85, 'feuille', sz=0.9, rugo=0.04, sub=4, graine=g)
+        amas(nom + '_h1', r * 0.62, x + r * 0.35, y - r * 0.3, h * 0.72, 'feuille', rugo=0.04, sub=4, graine=g + 1)
+        amas(nom + '_h2', r * 0.55, x - r * 0.1, y + r * 0.1, h * 1.12, 'feuille2', rugo=0.04, sub=4, graine=g + 2)
+    def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
+        g = random.random() * 100
+        amas(nom + '_a', r, x, y, r * 0.55, 'haie', sz=0.8, rugo=0.05, sub=4, graine=g)
+        amas(nom + '_b', r * 0.7, x + r * 0.4, y - r * 0.3, r * 0.45, 'feuille', sz=0.8, rugo=0.05, sub=4, graine=g + 1)
+        if fleurs:
+            c = coul or random.choice(['fleur1', 'fleur2', 'fleur3'])
+            for i in range(4):
+                a = i * 1.6 + g; fleur(nom + '_fl%d' % i, x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.55, r * 0.95, c, 0.045)
+    def fleur(nom, x, y, z, c, t=0.05):
+        for k2 in range(5):
+            a = k2 * 1.2566; boule(nom + '_p%d' % k2, t * 0.55, x + math.cos(a) * t * 0.6, y + math.sin(a) * t * 0.6, z, c, sz=0.5, sub=2)
+        boule(nom + '_c', t * 0.4, x, y, z + 0.01, 'fleur2' if c != 'fleur2' else 'or_', sz=0.6, sub=2)
+
 def gazon(nom, zones, n=1600, exclure=None):
+    if STYLE == 'doux':   # pas de brins : un gazon lisse, et quelques fleurs bien dessinées
+        for i in range(22):
+            x0, x1, y0, y1 = random.choice(zones); cx, cy = random.uniform(x0, x1), random.uniform(y0, y1)
+            if exclure and exclure(cx, cy): continue
+            fleur(nom + '_fl%d' % i, cx, cy, 0.04, random.choice(['fleur1', 'fleur3', 'fleur3', 'fleur2']), 0.06)
+            cyl(nom + '_tige%d' % i, 0.008, 0.04, cx, cy, 0.0, 'feuille', seg=6)
+        return
     """Des milliers de brins d'herbe en touffes, dans un seul objet (trois tons)."""
     for ton, frac in (('herbe3', 0.35), ('herbe', 0.4), ('herbe2', 0.25)):
         bm = bmesh.new()
@@ -252,6 +312,7 @@ def gazon(nom, zones, n=1600, exclure=None):
         o = K._obj(nom + '_' + ton, bm, M[ton]); o["ne_sans_encre"] = True
 
 def fleurs_champ(nom, zones, n=160, exclure=None):
+    if STYLE == 'doux': return
     """Des fleurs des champs dans l'herbe : pâquerettes, boutons d'or, coquelicots, campanules."""
     for c in ('fleur3', 'fleur2', 'fleur1', 'fleur4'):
         bm = bmesh.new()
@@ -263,6 +324,7 @@ def fleurs_champ(nom, zones, n=160, exclure=None):
         o = K._obj(nom + '_' + c, bm, M[c]); o["ne_sans_encre"] = True
 
 def lierre(nom, x0, y0, x1, y1, z0, z1, n=26):
+    if STYLE == 'doux': return
     """Du lierre qui grimpe sur un mur, en petites touffes plaquées."""
     for i in range(n):
         t = random.random(); zz = z0 + (z1 - z0) * random.random() ** 1.6
@@ -356,10 +418,21 @@ cyl('FontCol', 0.07, 0.45, -0.6, -2.4, 0.2, 'pierre', seg=10); boule('FontVasque
 objs = K.objets()
 bpy.context.view_layer.update()
 A.nettoyer_encre()
-ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008}[STYLE]))
+ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008, 'doux': 0.0}[STYLE]))
 if ep: A.encrer(objs, ep=ep)
 sc = bpy.context.scene
-sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8)}[STYLE]
+sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8), 'doux': (1, 0.94, 0.84)}[STYLE]
+if STYLE == 'doux':
+    # une lumière de beau jour : un soleil chaud aux ombres douces, et le ciel bleu qui éclaire les ombres
+    sun.data.energy = 3.4; sun.data.angle = math.radians(14)
+    bg = sc.world.node_tree.nodes.get('Background'); bg.inputs[0].default_value = (0.62, 0.76, 1.0, 1); bg.inputs[1].default_value = 0.85
+    for k3, v3 in (('use_raytracing', True), ('use_gtao', True), ('gtao_distance', 0.6), ('use_soft_shadows', True)):
+        try: setattr(sc.eevee, k3, v3)
+        except Exception: pass
+    try: sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Punchy'
+    except Exception:
+        try: sc.view_settings.view_transform = 'Filmic'; sc.view_settings.look = 'Medium High Contrast'
+        except Exception: pass
 meta = A.rendre('da_' + STYLE, K.objets(), k=5, dossier=OUTD)
 bpy.ops.wm.save_mainfile()
 result_meta = meta
