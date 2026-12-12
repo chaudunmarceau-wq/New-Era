@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v169</div>
+      <div class="menu-foot">Prototype · v170</div>
     </div>
   </div>
 
@@ -30051,19 +30051,39 @@ const VilleBase = {
           }
         }
       };
-      // la grande rue : droite au départ de la départementale, puis elle serpente
-      for(let d = 1; d <= 2; d++){ if(ok(0, d)){ routes.set(k(0, d), 'road_ville'); main.add(k(0, d)); } }
-      rue(0, 2, Math.PI / 2, DMAX, 0, Infinity, (x, d) => d <= DC + 8 ? 'road_ville' : 'road');
-      // une deuxième grande rue croise la première au centre
-      let mc = null;
-      main.forEach(key => { const [x, d] = key.split(',').map(Number); if(!mc || Math.abs(d - DC) < Math.abs(mc[1] - DC)) mc = [x, d]; });
-      if(mc){
-        seeds.unshift({ x: mc[0], d: mc[1], a: Math.PI, len: AX * 1.15, niv: 1, droit: Infinity, croix: true }, { x: mc[0], d: mc[1], a: 0, len: AX * 1.15, niv: 1, droit: Infinity, croix: true });
+      // (v170) un vrai plan de bourg : l'avenue principale, droite, de la départementale jusqu'au bout du bourg ;
+      // la rue de traverse qui la croise au centre ; la place de la mairie dans un angle du carrefour, avec la
+      // mairie qui la borde et l'école en face ; puis des rues parallèles tous les cinq pas, en damier, qui
+      // dessinent des îlots de maisons avec leurs jardins.
+      const PAS = 5, XA = Math.ceil(AX * 1.15) + 1;
+      const PLACE = { x0: 1, x1: 4, d0: DC + 1, d1: DC + 4 };          // la place pavée
+      const MAIRIE = [5, DC + 2], ECOLE = [2, DC + 5];                  // la mairie à l'est de la place, l'école au nord
+      const reserve = (x, d) => x >= PLACE.x0 && x <= MAIRIE[0] + 1 && d >= PLACE.d0 && d <= ECOLE[1] + 1;
+      const poseRue = (x, d, t) => { const key = k(x, d); if(!ok(x, d) || routes.has(key) || reserve(x, d)) return false; routes.set(key, t); return true; };
+      // l'avenue principale
+      for(let d = 1; d <= DMAX; d++){
+        if(d > 3 && !dedans(0, d) && !dedans(0, d - 2)) break;
+        if(poseRue(0, d, d <= DC + 8 ? 'road_ville' : 'road')) main.add(k(0, d));
       }
-      while(seeds.length){
-        const sd = seeds.shift();
-        rue(sd.x, sd.d, sd.a, sd.len, sd.niv, sd.droit, sd.croix ? ((x, d) => Math.abs(x) <= 7 ? 'road_ville' : 'road') : null);
+      // la rue de traverse, au centre
+      for(const sgn of [1, -1]) for(let i = 1; i <= XA; i++){
+        const x = sgn * i;
+        if(!dedans(x, DC) && !dedans(x - sgn * 2, DC)) break;
+        poseRue(x, DC, Math.abs(x) <= 7 ? 'road_ville' : 'road');
       }
+      // les rues parallèles à l'avenue, puis à la traverse : un damier régulier, qui s'arrête au bord du bourg
+      for(let i = 1; i * PAS <= XA; i++) for(const sgn of [1, -1]){
+        const x = sgn * i * PAS;
+        for(let d = 3; d <= DMAX; d++) if(dedans(x, d)) poseRue(x, d, 'road');
+      }
+      for(let j = -6; j <= 6; j++){
+        if(!j) continue;
+        const d = DC + j * PAS;
+        if(d < 3 || d > DMAX) continue;
+        for(let x = -XA; x <= XA; x++) if(dedans(x, d)) poseRue(x, d, 'road');
+      }
+      // la place pavée, que bordent des rues pavées
+      for(let x = PLACE.x0; x <= PLACE.x1; x++) for(let d = PLACE.d0; d <= PLACE.d1; d++) if(ok(x, d)) routes.set(k(x, d), 'road_paved');
       const libre = (x, d) => !routes.has(k(x, d)) && !bat.has(k(x, d)) && dedans(x, d) && ok(x, d) && d >= 3;
       const libre2 = (x, d) => libre(x, d) && libre(x + 1, d) && libre(x, d + 1) && libre(x + 1, d + 1);
       const poser = (type, x, d, n) => {
@@ -30072,27 +30092,17 @@ const VilleBase = {
       };
       const auBord = (x, d) => V4.some(([a, b]) => routes.has(k(x + a, d + b)));
       const auBord2 = (x, d) => [[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => auBord(x + a, d + b));
-      // la place : la mairie au bord de la grande rue, une place pavée et un jardin en face
       const proches = [...main].map(key => key.split(',').map(Number)).sort((p, q) => Math.abs(p[1] - DC) - Math.abs(q[1] - DC));
-      let mairie = null;
-      for(const [x, d] of proches.slice(0, 8)){
-        for(const [px, pd] of [[x + 1, d - 1], [x + 1, d], [x - 2, d - 1], [x - 2, d]]) if(!mairie && libre2(px, pd) && auBord2(px, pd)){ poser('mairie', px, pd, 2); mairie = [px, pd, x, d]; }
-        if(mairie) break;
-      }
-      if(mairie){
-        const cote = mairie[0] > mairie[2] ? -1 : 1, x0 = mairie[2] + cote;
-        for(let d = mairie[3] - 1; d <= mairie[3] + 1; d++){
-          if(libre(x0, d)) routes.set(k(x0, d), 'road_paved');
-          if(libre(x0 + cote, d) && auBord(x0 + cote, d)) routes.set(k(x0 + cote, d), 'road_paved');
-        }
-      }
+      const mc = [0, DC];
+      poser('mairie', MAIRIE[0], MAIRIE[1], 2);
+      let mairie = [MAIRIE[0], MAIRIE[1], 0, DC];
       // l'école, non loin
       const spirale = (cx, cd, R, test) => {
         for(let r = 1; r <= R; r++) for(let x = cx - r; x <= cx + r; x++) for(let d = cd - r; d <= cd + r; d++)
           if(Math.max(Math.abs(x - cx), Math.abs(d - cd)) === r && test(x, d)) return [x, d];
         return null;
       };
-      const ec = spirale(mc ? mc[0] : 0, DC + 2, 8, (x, d) => libre2(x, d) && auBord2(x, d));
+      const ec = libre2(ECOLE[0], ECOLE[1]) ? ECOLE : spirale(mc[0], DC + 2, 8, (x, d) => libre2(x, d) && auBord2(x, d));
       if(ec) poser('ecole', ec[0], ec[1], 2);
       // les commerces, le long de la grande rue, près du centre
       const COM = ['boulangerie', 'cafe', 'pharmacie', 'boucherie', 'primeur', 'fleuriste', 'librairie', 'cafe'];
@@ -30187,8 +30197,9 @@ const VilleBase = {
     routes.forEach((t, key) => { const [x, d] = key.split(',').map(Number); degager(U(x), V(d)); B.push({ id: game.nextId++, type: t, u: U(x), v: V(d) }); });
     // l'éclairage : quelques lampadaires, seulement le long de la grande rue
     [...P.main].filter(key => routes.has(key)).map(key => key.split(',').map(Number)).sort((a, b) => a[1] - b[1])
-      .filter((q, i) => q[1] >= 3 && i % 4 === 1).slice(0, 8)
+      .filter((q, i) => q[1] >= 2 && i % 2 === 1).slice(0, 16)
       .forEach(([x, d]) => B.push({ id: game.nextId++, type: 'lampadaire', u: U(x), v: V(d) }));
+    [[1, DC + 1], [4, DC + 1], [1, DC + 4], [4, DC + 4]].forEach(([x, d]) => { if(routes.get(k(x, d)) === 'road_paved') B.push({ id: game.nextId++, type: 'lampadaire', u: U(x), v: V(d) }); });
     const nouveaux = [];
     bat.forEach((t, key) => {
       const [x, d] = key.split(',').map(Number);
