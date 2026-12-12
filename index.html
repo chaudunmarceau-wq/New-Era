@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v165</div>
+      <div class="menu-foot">Prototype · v166</div>
     </div>
   </div>
 
@@ -9422,6 +9422,44 @@ const Services = {
     }
     return best;
   },
+  // (v166) une installation qui gêne : on cherche dans toute la commune l'endroit qui gêne le moins
+  // d'habitants dans son rayon ; à gêne égale, le plus près du bourg, au bord d'une rue si possible
+  chercherCalme(n, id){
+    const m = Mesures.de(id), r = (m && m.nuis ? m.nuis[1] : 6) + (n - 1) / 2, c = this.centre();
+    const H = Lampes.maisons().map(h => [h.u, h.v, defOf(h).capacity || 1]);
+    let best = null, bs = 1e18;
+    for(let du = -64; du <= 64; du++) for(let dv = -64; dv <= 64; dv++){
+      const u0 = Math.round(c.u) + du, v0 = Math.round(c.v) + dv;
+      const uc = u0 + (n - 1) / 2, vc = v0 + (n - 1) / 2, d = Math.hypot(uc - c.u, vc - c.v);
+      if(d < 5) continue;
+      const cases = [];
+      for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) cases.push([u0 + i, v0 + j]);
+      if(!cases.every(([u, v]) => this.ok(u, v))) continue;
+      let g = 0;
+      for(const h of H) if(Math.abs(h[0] - uc) <= r && Math.abs(h[1] - vc) <= r && Math.hypot(h[0] - uc, h[1] - vc) <= r) g += h[2];
+      const sc = g * 10 + d * 0.15 + (cases.some(([u, v]) => bordDeRoute(u, v)) ? 0 : 3) + cases.filter(([u, v]) => World.hasTrees(u, v)).length * 0.5;
+      if(sc < bs){ bs = sc; best = { u: uc, v: vc, cases }; }
+    }
+    return best;
+  },
+  poserCalme(type, n, id){
+    const p = this.chercherCalme(n, id);
+    if(!p) return null;
+    p.cases.forEach(([u, v]) => {
+      if(World.hasTrees(u, v)){ World.clearCell(u, v); (game.cleared = game.cleared || []).push(u + ',' + v); }
+      World.clearDecor(u, v);
+    });
+    const x = this.chantier(id);
+    if(type === 'solar'){
+      p.cases.forEach(([u, v]) => game.buildings.push(Object.assign({ id: game.nextId++, type, u, v, constructionEnd: null }, x)));
+    } else {
+      const b = Object.assign({ id: game.nextId++, type, u: p.u, v: p.v, constructionEnd: null }, x);
+      const st = streetSide(b.u, b.v, n); if(st) b.r = st.dir;
+      game.buildings.push(b);
+    }
+    Housing.invalidate();
+    return p;
+  },
   // une construction votée : posée en chantier pour demain, en service après-demain
   chantier(id){
     const r = Budget.etat().mesures[id];
@@ -9479,10 +9517,10 @@ const Services = {
     // le bourg a sa caserne et sa gendarmerie (posées une seule fois)
     if(!S.caserne){ S.caserne = 1; if(!this.a('caserne') && this.poser('caserne', 2, 6, 16)) fait = true; }
     if(!S.gendarmerie){ S.gendarmerie = 1; if(!this.a('commissariat') && this.poser('commissariat', 2, 4, 14)) fait = true; }
-    if(Mesures.votee('recyclage') && !S.recyclage){ S.recyclage = 1; if(this.poser('centre_recyclage', 2, 10, 22, this.chantier('recyclage'))) fait = true; }
-    if(Mesures.votee('compostage') && !S.compostage){ S.compostage = 1; if(this.poser('centre_compostage', 2, 10, 22, this.chantier('compostage'))) fait = true; }
-    if(Mesures.votee('enfouissement') && !S.enfouissement){ S.enfouissement = 1; if(this.poser('centre_enfouissement', 2, 16, 30, this.chantier('enfouissement'))) fait = true; }
-    if(Mesures.votee('incinerateur') && !S.incinerateur){ S.incinerateur = 1; if(this.poser('incinerateur', 2, 13, 28, this.chantier('incinerateur'))) fait = true; }
+    if(Mesures.votee('recyclage') && !S.recyclage){ if(this.poserCalme('centre_recyclage', 2, 'recyclage')){ S.recyclage = 1; fait = true; } }
+    if(Mesures.votee('compostage') && !S.compostage){ if(this.poserCalme('centre_compostage', 2, 'compostage')){ S.compostage = 1; fait = true; } }
+    if(Mesures.votee('enfouissement') && !S.enfouissement){ if(this.poserCalme('centre_enfouissement', 2, 'enfouissement')){ S.enfouissement = 1; fait = true; } }
+    if(Mesures.votee('incinerateur') && !S.incinerateur){ if(this.poserCalme('incinerateur', 2, 'incinerateur')){ S.incinerateur = 1; fait = true; } }
     if(Mesures.votee('ressourcerie') && !S.ressourcerie){ S.ressourcerie = 1; if(!this.a('ressourcerie') && this.poser('ressourcerie', 1, 2, 12, this.chantier('ressourcerie'))) fait = true; }
     if((Mesures.prise('tri') || Mesures.prise('recyclage')) && !S.pav){
       S.pav = 1;
@@ -9491,19 +9529,12 @@ const Services = {
     // (v134) planter des arbres : dans les rues, sur la place, autour de l'école
     if(Mesures.prise('arbres') && !S.arbres){ S.arbres = 1; if(this.planter(50)) fait = true; }
     // (v162) les centrales électriques
-    if(Mesures.votee('eolienne') && !S.eolienne){ S.eolienne = 1; if(this.poser('eolienne', 1, 18, 30, this.chantier('eolienne'))) fait = true; }
-    if(Mesures.votee('geothermie') && !S.geothermie){ S.geothermie = 1; if(this.poser('centrale_geothermie', 2, 13, 26, this.chantier('geothermie'))) fait = true; }
-    if(Mesures.votee('nucleaire') && !S.nucleaire){ S.nucleaire = 1; if(this.poser('centrale_nucleaire', 3, 20, 36, this.chantier('nucleaire'))) fait = true; }
-    if(Mesures.votee('solaire') && !S.solaire){
-      S.solaire = 1;
-      const p = this.chercher(3, 12, 26, false);
-      if(p){ const x = this.chantier('solaire');
-        p.cases.forEach(([u, v]) => { if(World.hasTrees(u, v)){ World.clearCell(u, v); (game.cleared = game.cleared || []).push(u + ',' + v); } World.clearDecor(u, v);
-          game.buildings.push(Object.assign({ id: game.nextId++, type: 'solar', u, v, constructionEnd: null }, x)); });
-        Housing.invalidate(); fait = true; }
-    }
+    if(Mesures.votee('eolienne') && !S.eolienne){ if(this.poserCalme('eolienne', 1, 'eolienne')){ S.eolienne = 1; fait = true; } }
+    if(Mesures.votee('geothermie') && !S.geothermie){ if(this.poserCalme('centrale_geothermie', 2, 'geothermie')){ S.geothermie = 1; fait = true; } }
+    if(Mesures.votee('nucleaire') && !S.nucleaire){ if(this.poserCalme('centrale_nucleaire', 3, 'nucleaire')){ S.nucleaire = 1; fait = true; } }
+    if(Mesures.votee('solaire') && !S.solaire){ if(this.poserCalme('solar', 3, 'solaire')){ S.solaire = 1; fait = true; } }
     // (v134) la régie de l'eau : notre château d'eau et notre station d'épuration
-    if(Mesures.votee('epuration') && !S.epuration){ S.epuration = 1; if(this.poser('station_epuration', 2, 11, 24, this.chantier('epuration'))) fait = true; }
+    if(Mesures.votee('epuration') && !S.epuration){ if(this.poserCalme('station_epuration', 2, 'epuration')){ S.epuration = 1; fait = true; } }
     if(Mesures.votee('regie') && !S.regie){
       S.regie = 1;
       if(this.poser('chateau', 1, 7, 18, this.chantier('regie'))) fait = true;
