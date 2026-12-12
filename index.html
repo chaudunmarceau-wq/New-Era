@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v157</div>
+      <div class="menu-foot">Prototype · v158</div>
     </div>
   </div>
 
@@ -9739,8 +9739,8 @@ const Mesures = {
     { id: 'organiques', dom: 'dechets', ico: '🍂', nom: "Envoyer nos déchets organiques à la plateforme de compostage de la région", etape: 2, quoi: 'de déchets organiques',
       txt: "Un bac marron pour chaque foyer, ramassé chaque semaine : restes de repas et déchets verts partent à la plateforme de compostage de la région. C'est obligatoire depuis 2024, et moins cher que l'enfouissement.",
       capte: { ali: 0.6, org: 0.7 }, canal: 'metha', effet: { collecte: 0.03 }, satisf: 2 },
-    { id: 'incineration', dom: 'dechets', ico: '🔥', nom: "Envoyer nos déchets ultimes à l'incinérateur de la région", etape: 3, quoi: 'de déchets ultimes (le bac gris)',
-      txt: "Tout ce qui reste dans le bac gris part à l'incinérateur de la région au lieu d'être enfoui. L'incinération se paie et se taxe aussi, mais moins que l'enfouissement.",
+    { id: 'incineration', dom: 'dechets', ico: '🔥', nom: "Envoyer nos déchets à l'incinérateur de la région", etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
+      txt: "Tout ce qui n'est pas trié ni composté part à l'incinérateur de la région au lieu d'être enfoui : recyclables, organiques, résiduels. Seuls les déchets ultimes, qui ne brûlent pas, partent encore à l'enfouissement. L'incinération se paie et se taxe aussi, mais moins que l'enfouissement.",
       capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incin', satisf: 1 },
     { id: 'recyclage', dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un centre de recyclage', etape: 1, quoi: 'de recyclables',
       txt: "Notre propre centre de tri, avec ses bacs jaunes : la commune trie elle-même ses recyclables et revend les matières (papier, carton, verre, métaux). Il remplace le centre de tri de la région.",
@@ -9748,11 +9748,11 @@ const Mesures = {
     { id: 'compostage', dom: 'dechets', bat: true, ico: '🌱', nom: 'Construire un centre de compostage', etape: 2, quoi: 'de déchets organiques',
       txt: "Notre plateforme de compostage, et un bac marron pour chaque foyer : les restes de repas et les déchets verts deviennent un compost vendu aux agriculteurs. Elle remplace la plateforme de la région.",
       cout: 180000, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', remplace: 'organiques', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3, satisf: 2 },
-    { id: 'incinerateur', dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un incinérateur', etape: 3, quoi: 'de déchets ultimes (le bac gris)',
-      txt: "Notre propre usine d'incinération : tout le bac gris, le nôtre et celui des communes voisines (qui nous paient), y est brûlé, et la chaleur est revendue. Très cher à construire, et sa cheminée fume. Il remplace l'incinérateur de la région.",
+    { id: 'incinerateur', dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un incinérateur', etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
+      txt: "Notre propre usine d'incinération : tout ce qui n'est pas trié ni composté (recyclables, organiques, résiduels), le nôtre et celui des communes voisines qui nous paient, y est brûlé, et la chaleur est revendue. Les déchets ultimes, eux, ne brûlent pas. Très cher à construire, et sa cheminée fume. Il remplace l'incinérateur de la région.",
       cout: 1200000, capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, pollution: 40, satisf: -6 },
-    { id: 'enfouissement', dom: 'dechets', bat: true, ico: '⛰️', nom: "Construire un centre d'enfouissement", etape: 4, quoi: 'de déchets (tout ce qui reste)',
-      txt: "Notre propre décharge, dans un casier étanche : tout ce qui n'est ni trié, ni composté, ni brûlé y est enterré. On ne paie plus la région, mais la taxe de l'État reste due, et ça ne compte pas pour les 10 % qu'il exige. Ça sent, les mouettes tournent autour.",
+    { id: 'enfouissement', dom: 'dechets', bat: true, ico: '⛰️', nom: "Construire un centre d'enfouissement", etape: 4, quoi: 'de déchets (les ultimes et tout ce qui reste)',
+      txt: "Notre propre décharge, dans un casier étanche : les déchets ultimes, et tout ce qui n'est ni trié, ni composté, ni brûlé, y sont enterrés. On ne paie plus la région, mais la taxe de l'État reste due, et ça ne compte pas pour les 10 % qu'il exige. Ça sent, les mouettes tournent autour.",
       cout: 900000, capte: { rec: 1, ali: 1, org: 1, res: 1, ult: 1 }, canal: 'enfc', effet: { admin: 0.02 }, pollution: 12, satisf: -8 }
   ],
   // une mesure est en vigueur à partir de son jour d'entrée (le lendemain, ou le surlendemain pour une construction)
