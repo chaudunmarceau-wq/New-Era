@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v162</div>
+      <div class="menu-foot">Prototype · v163</div>
     </div>
   </div>
 
@@ -9019,10 +9019,11 @@ const Budget = {
   TAXE: 1.4,              // (v138) taxe foncière, €/habitant/jour
   PRIX_EAU: 4.30,         // (v155) prix de l'eau facturé aux habitants, eau potable + assainissement, €/m³ (moyenne française ≈ 4,3 €)
   TEOM: 0.70,             // taxe d'enlèvement des ordures ménagères, €/habitant/jour
-  CRAN: { eau: 0.10, teom: 0.05 },   // (v141) un cran de − ou de +
+  CRAN: { eau: 0.10, teom: 0.05, elec: 0.01 },   // (v141) un cran de − ou de +
   crans(k, prochain){ const g = this.etat(), T = (prochain && g.tarifsProchain) || g.tarifs || {}; return T[k] || 0; },
   prixEau(prochain){ return this.PRIX_EAU + this.CRAN.eau * this.crans('eau', prochain); },
   teom(prochain){ return this.TEOM + this.CRAN.teom * this.crans('teom', prochain); },
+  prixElec(prochain){ return this.ELEC.prix + this.CRAN.elec * this.crans('elec', prochain); },
   POSTES: [
     { k: 'admin',     nom: "Administratif (mairie, école)",          v: 1.0 },
     { k: 'eau',       nom: "Eau : achat, assainissement, entretien du réseau", v: 0.4 },
@@ -9220,7 +9221,7 @@ const Budget = {
     part.reseau = reste;
     achat = reste * E.achat;
     const lampesE = n * E.entretienLampeAn / 365;
-    const gainHab = habC * E.prix;
+    const gainHab = habC * this.prixElec();
     const cout = achat + conso * E.reseau + opex + lampesE;
     return { hab, habC, commune, eclairage, n, kL, conso, prodT, part, achatC: achat, vente, opex, lampesE, gainHab, gain: gainHab + vente, cout, surplus: Math.max(0, prodT - conso) };
   },
@@ -9811,6 +9812,8 @@ const Mesures = {
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
       txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
     // --- l'électricité (v162) : nos centrales ; ce qu'elles produisent couvre d'abord la ville, le reste est vendu
+    { id: 'prix_elec', dom: 'elec', prixTaxe: 'elec', ico: '💶', nom: "Le prix de l'électricité",
+      txt: "Ce que paient les habitants pour chaque kWh. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau prix s'applique le lendemain." },
     { id: 'solaire', dom: 'elec', bat: true, ico: '☀️', nom: 'Construire une centrale solaire', ordre: 1,
       txt: "Un champ de panneaux au sol, au bord du bourg (1 mégawatt). Elle produit le jour, surtout l'été. Rien ne tourne, rien ne fume.",
       cout: 900000, capKWh: 3000, rachat: 0.07, opex: 0.015, satisf: 1 },
@@ -9993,10 +9996,11 @@ const Mesures = {
     delete g.taxeProchain;
     if(g.tarifsProchain){
       const avant = g.tarifs || {}, apres = g.tarifsProchain;
-      ['eau', 'teom'].forEach(k => {
+      ['eau', 'teom', 'elec'].forEach(k => {
         const d = (apres[k] || 0) - (avant[k] || 0);
         if(!d) return;
         g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) - 2 * d));
+        if(k === 'elec'){ out.push(["💶 Prix de l'électricité", `${Budget.prixElec(true).toFixed(2).replace('.', ',')} € le kWh (${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur)`]); return; }
         out.push(k === 'eau' ? ["💶 Prix de l'eau", `${(Budget.PRIX_EAU + Budget.CRAN.eau * (apres[k] || 0)).toFixed(2).replace('.', ',')} € le m³ (${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur)`]
                              : ["💶 Taxe des ordures", `${(Budget.TEOM + Budget.CRAN.teom * (apres[k] || 0)).toFixed(2).replace('.', ',')} € par habitant et par jour (${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur)`]);
       });
@@ -10193,9 +10197,9 @@ const Mesures = {
     }
     if(m.prixTaxe){
       const k = m.prixTaxe, auj = Budget.crans(k), dem = Budget.crans(k, true), hab = game.population;
-      const val = c => k === 'eau' ? (Budget.PRIX_EAU + Budget.CRAN.eau * c) : (Budget.TEOM + Budget.CRAN.teom * c);
-      const fmt = c => val(c).toFixed(2).replace('.', ',') + (k === 'eau' ? ' € le m³' : ' € par habitant et par jour');
-      const rec = c => Math.round(k === 'eau' ? Budget.eau().conso * val(c) : hab * val(c));
+      const val = c => k === 'eau' ? (Budget.PRIX_EAU + Budget.CRAN.eau * c) : k === 'elec' ? (Budget.ELEC.prix + Budget.CRAN.elec * c) : (Budget.TEOM + Budget.CRAN.teom * c);
+      const fmt = c => val(c).toFixed(2).replace('.', ',') + (k === 'eau' ? ' € le m³' : k === 'elec' ? ' € le kWh' : ' € par habitant et par jour');
+      const rec = c => Math.round(k === 'eau' ? Budget.eau().conso * val(c) : k === 'elec' ? Budget.elec().habC * val(c) : hab * val(c));
       const d = dem - auj;
       return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div>
         <div class="e">Aujourd'hui : ${fmt(auj)} · ${eur(rec(auj))} par jour${d ? `<br>Demain : ${fmt(dem)} · ${eur(rec(dem))} par jour · ${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur` : ''}</div>
@@ -10303,7 +10307,7 @@ const Mesures = {
     const solde = El.gain - El.cout, f2 = x => x.toFixed(2).replace('.', ',');
     return `<div class="mz-bilan">
       ${this.tuile('⚡', 'Consommation', kwh(El.conso) + ' <small>par jour</small>')}
-      ${this.tuile('💶', 'Gain', e(El.gain) + ' <small>par jour</small>', f2(Budget.ELEC.prix) + ' € le kWh')}
+      ${this.tuile('💶', 'Gain', e(El.gain) + ' <small>par jour</small>', f2(Budget.prixElec()) + ' € le kWh')}
       ${this.tuile('🧾', 'Coût', e(El.cout) + ' <small>par jour</small>', f2(El.cout / Math.max(1, El.conso)) + ' € le kWh')}
     </div>
     <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan de l'électricité : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par jour${El.surplus > 0 ? ` · ${kwh(El.surplus)} vendus au réseau` : ''}</div>
