@@ -52,8 +52,8 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
     elif STYLE == 'aquarelle':
         # lavis : rampe très douce, ombres lavande, lumière dorée, grandes taches et grain de papier
         cr.color_ramp.interpolation = 'EASE'
-        E[0].position, E[0].color = 0.0, (0.70, 0.70, 0.88, 1)
-        E[1].position, E[1].color = 0.6, (1.10, 1.03, 0.90, 1)
+        E[0].position, E[0].color = 0.0, (0.58, 0.58, 0.80, 1)
+        E[1].position, E[1].color = 0.6, (1.05, 0.98, 0.86, 1)
         L.new(bw.outputs[0], cr.inputs[0])
         nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.6; nz.inputs['Detail'].default_value = 3
         L.new(tc.outputs['Object'], nz.inputs['Vector'])
@@ -61,14 +61,14 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
         papier = _n(nt, 'ShaderNodeTexNoise'); papier.inputs['Scale'].default_value = 60; papier.inputs['Detail'].default_value = 8
         L.new(tc.outputs['Object'], papier.inputs['Vector'])
         pm = _n(nt, 'ShaderNodeMapRange'); pm.inputs[3].default_value = 0.95; pm.inputs[4].default_value = 1.03; L.new(papier.outputs['Fac'], pm.inputs[0])
-        hs = _n(nt, 'ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = 0.82; L.new(base.outputs[0], hs.inputs['Color'])
+        hs = _n(nt, 'ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = 0.95; L.new(base.outputs[0], hs.inputs['Color'])
         c = mul(hs.outputs[0], cr.outputs[0])
         mrc = _n(nt, 'ShaderNodeCombineColor'); [L.new(mr.outputs[0], mrc.inputs[i]) for i in range(3)]
         pmc = _n(nt, 'ShaderNodeCombineColor'); [L.new(pm.outputs[0], pmc.inputs[i]) for i in range(3)]
         c = mul(c, mrc.outputs[0]); c = mul(c, pmc.outputs[0])
         # un voile clair sur tout, comme un papier qui respire
         voile = _n(nt, 'ShaderNodeRGB'); voile.outputs[0].default_value = (1.0, 0.97, 0.9, 1)
-        c = mul(c, voile.outputs[0], 0.12, 'MIX')
+        c = mul(c, voile.outputs[0], 0.04, 'MIX')
     else:
         # peint : rampe chaude/froide, coups de pinceau marqués, dégradé de bas en haut, occlusion colorée
         cr.color_ramp.interpolation = 'EASE'
@@ -263,8 +263,9 @@ cyl('Fontaine', 0.42, 0.22, -0.6, -2.4, 0.0, 'pierre', seg=24); cyl('FontEau', 0
 cyl('FontCol', 0.07, 0.45, -0.6, -2.4, 0.2, 'pierre', seg=10); boule('FontVasque', 0.16, -0.6, -2.4, 0.62, 'pierre', sz=0.4, sub=2)
 
 objs = K.objets()
+bpy.context.view_layer.update()
 A.nettoyer_encre()
-ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.0}[STYLE]))
+ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008}[STYLE]))
 if ep: A.encrer(objs, ep=ep)
 sc = bpy.context.scene
 sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8)}[STYLE]
