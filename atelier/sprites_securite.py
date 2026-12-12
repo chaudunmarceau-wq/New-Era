@@ -13,6 +13,7 @@ vitre = M('VitrePolice', '6F8FA8', 0.03); noir = M('PneuPolice', '2E3236', 0.05)
 gyroB = M('GyroBleu', '3F7FE0', 0.02, emit='3F7FE0', estr=1.5); phare = M('PharePolice', 'FFF4C8', 0.02); feu = M('FeuArriere', 'D9473C', 0.03)
 gris = M('ParechocGris', '6E7880', 0.04)
 SOL = A.plan_ombre()
+RZ0 = float(os.environ.get('NE_RZ0', '0'))
 
 def basis():
     cam = bpy.context.scene.camera
@@ -47,7 +48,7 @@ A.nettoyer_encre(); A.encrer(objs, ep=0.008)
 res = {}
 R, U = basis()
 gyros = {}
-for nom, rz in (('v_police_0', -math.pi / 2), ('v_police_2', math.pi / 2)):
+for nom, rz in (('v_police_0', RZ0), ('v_police_2', RZ0 + math.pi)):
     K.ROOT.rotation_euler = (0, 0, rz); bpy.context.view_layer.update()
     res[nom] = A.rendre(nom, K.objets(), k=6, sol=[SOL], ombre=True)
     # où tombent les deux gyrophares sur l'image, en unités du jeu (px / k) depuis l'ancre
@@ -65,11 +66,11 @@ Z = 1.22
 dx, dy = 0.7071, -0.7071          # tournée vers la rue (vers nous)
 K.cyl('Collier', 0.045, 0.06, 0, 0, Z - 0.03, noirC, seg=12)
 K.box('Bras', 0.03, 0.03, 0.03, dx * 0.06, dy * 0.06, Z, noirC, rz=-math.pi / 4)
-K.box('Bras2', 0.16, 0.025, 0.025, dx * 0.1, dy * 0.1, Z + 0.005, noirC, rz=-math.pi / 4)
-K.box('Boitier', 0.2, 0.08, 0.08, dx * 0.2, dy * 0.2, Z - 0.06, blancC, bev=0.015, rz=-math.pi / 4)
-K.box('Visiere', 0.22, 0.1, 0.012, dx * 0.21, dy * 0.21, Z + 0.025, blancC, rz=-math.pi / 4)
-K.cyl('Objectif', 0.028, 0.03, dx * 0.31, dy * 0.31, Z - 0.02, noirC, seg=12)
-K.sphere('Led', 0.012, dx * 0.27, dy * 0.27 + 0.03, Z + 0.0, led, sub=1)
+K.box('Bras2', 0.22, 0.035, 0.035, dx * 0.1, dy * 0.1, Z + 0.005, noirC, rz=-math.pi / 4)
+K.box('Boitier', 0.3, 0.12, 0.12, dx * 0.26, dy * 0.26, Z - 0.09, blancC, bev=0.015, rz=-math.pi / 4)
+K.box('Visiere', 0.33, 0.15, 0.015, dx * 0.27, dy * 0.27, Z + 0.035, blancC, rz=-math.pi / 4)
+K.cyl('Objectif', 0.04, 0.045, dx * 0.42, dy * 0.42, Z - 0.05, noirC, seg=12)
+K.sphere('Led', 0.018, dx * 0.36, dy * 0.36 + 0.05, Z + 0.0, led, sub=1)
 objs = K.objets()
 A.nettoyer_encre(); A.encrer(objs, ep=0.008)
 res['deco_camera_p0_r0'] = A.rendre('deco_camera_p0_r0', objs, k=4, ombre=False)
