@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v159</div>
+      <div class="menu-foot">Prototype · v160</div>
     </div>
   </div>
 
@@ -9740,6 +9740,9 @@ const Mesures = {
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
       txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
+    { id: 'prevention_dechets', dom: 'dechets', ico: '📣', nom: 'Faire de la prévention', etape: 0,
+      txt: "Des affiches, des stop-pub, des ateliers de réparation, une animation à l'école : chacun jette un peu moins. Il faut un animateur pour la faire vivre.",
+      reduit: { tout: 0.05 }, effet: { admin: 0.02 }, satisf: 1 },
     { id: 'tri', dom: 'dechets', ico: '♻️', nom: "Envoyer nos recyclables au centre de tri de la région", etape: 1, quoi: 'de recyclables',
       txt: "Des bacs jaunes et des colonnes à verre dans les rues. Papiers, cartons, emballages, verre et métaux partent au centre de tri de la région : plus de taxe d'enfouissement, mais le tri se paie à la tonne.",
       capte: { rec: 0.7 }, canal: 'tri', effet: { collecte: 0.03 }, satisf: 3 },
@@ -10092,12 +10095,15 @@ const Mesures = {
                        : `prend ${f2(t)} t ${m.quoi || 'de déchets'} par jour`);
       effet.push(pt < 0 ? `rapporte ${rond(-pt)} € la tonne` : `${rond(pt)} € la tonne${P.taxe ? ` (dont ${rond(P.taxe)} € de taxe)` : ''}`);
     }
-    if(m.capte || m.reduit || m.bascule){ const avant = Budget.enfouis(), apres = Budget.enfouis(m.id); if(!pris && avant - apres > 0.001) effet.push(`−${rond((avant - apres) * 100)} % de déchets enfouis`); }
+    if(m.reduit && m.reduit.tout) effet.push(`−${rond(m.reduit.tout * 100)} % de déchets sur toute la ville`);
+    if(m.reduit && m.reduit.tout && m.effet && m.effet.admin) effet.push(`coûte ${rond(m.effet.admin * (game.population || 1000))} € par jour`);
+    else if(m.capte || m.reduit || m.bascule){ const avant = Budget.enfouis(), apres = Budget.enfouis(m.id); if(!pris && avant - apres > 0.001) effet.push(`−${rond((avant - apres) * 100)} % de déchets enfouis`); }
     if(m.dom === 'eau' && !m.prixTaxe && !pris){
       const a = Budget.eau(), b = Budget.eau(m.id);
-      if(m.conso) effet.push(`−${rond(-m.conso * 100)} % d'eau consommée`);
+      if(m.conso) effet.push(`−${rond(-m.conso * 100)} % d'eau sur toute la ville`);
+      if(m.coutEau) effet.push(`coûte ${rond(m.coutEau)} € par jour`);
       if(m.rend && b.achete < a.achete) effet.push(`−${rond((1 - b.achete / a.achete) * 100)} % d'eau achetée (les fuites)`);
-      if(!m.assain && b.cout < a.cout - 1) effet.push(`coût de l'eau −${rond((1 - b.cout / a.cout) * 100)} %`);
+      if(m.rend && b.cout < a.cout - 1) effet.push(`coût de l'eau −${rond((1 - b.cout / a.cout) * 100)} %`);
     }
     if(m.assain){ const E = Budget.EAU, W = Budget.eau(pris ? null : m.id);
       effet.push(`traite ${Math.round(Math.min(W.conso, this.capOf(m)))} m³ d'eaux usées par jour, sur ${this.capOf(m)} m³ possibles${W.conso > this.capOf(m) ? ` : plein, la région traite les ${Math.round(W.conso - this.capOf(m))} m³ de trop` : ''}`);
@@ -10105,7 +10111,7 @@ const Mesures = {
     if(m.pollution && !pris) effet.push(`+${rond(m.pollution)} % de pollution de l'air`);
     if(m.remplace && !pris) effet.push(`remplace : ${this.de(m.remplace).nom.toLowerCase()}`);
     if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
-    if(!pris && Math.abs(g) >= 1) effet.push(`${g >= 0 ? '+' : '−'}${rond(g).toLocaleString('fr-FR')} € par jour`);
+    if(!pris && Math.abs(g) >= 1) effet.push(`au total : ${g >= 0 ? '+' : '−'}${rond(g).toLocaleString('fr-FR')} € par jour`);
     if(m.satisf) effet.push(`${m.satisf > 0 ? '+' : '−'}${Math.abs(m.satisf)} % de satisfaction`);
     const r = Budget.etat().mesures[m.id], emp = m.bat ? Budget.aEmprunter(m.cout) : 0;
     const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
