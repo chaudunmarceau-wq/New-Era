@@ -119,7 +119,7 @@ M = {k: matiere(k, v, grain=0.14 if k in ('herbe', 'herbe2', 'feuille', 'feuille
 random.seed(4)
 def bloc(nom, sx, sy, sz, x, y, z, m, rx=0, ry=0, rz=0, bev=0.0, seg=3):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
-    for v in bm.verts: v.co = Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz + sz / 2))
+    for v in bm.verts: v.co = Vector(((1 if v.co.x > 0 else -1) * sx / 2, (1 if v.co.y > 0 else -1) * sy / 2, sz if v.co.z > 0 else 0.0))
     o = K._obj(nom, bm, M[m] if isinstance(m, str) else m, bev=bev, seg=seg)
     o.location = (x, y, z); o.rotation_euler = Euler((rx, ry, rz)); return o
 def boule(nom, r, x, y, z, m, sx=1, sy=1, sz=1, sub=3):
@@ -263,7 +263,7 @@ cyl('FontCol', 0.07, 0.45, -0.6, -2.4, 0.2, 'pierre', seg=10); boule('FontVasque
 
 objs = K.objets()
 A.nettoyer_encre()
-ep = {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.0}[STYLE]
+ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.0}[STYLE]))
 if ep: A.encrer(objs, ep=ep)
 sc = bpy.context.scene
 sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8)}[STYLE]
