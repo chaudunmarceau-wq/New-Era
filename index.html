@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v163</div>
+      <div class="menu-foot">Prototype · v164</div>
     </div>
   </div>
 
@@ -9225,6 +9225,28 @@ const Budget = {
     const cout = achat + conso * E.reseau + opex + lampesE;
     return { hab, habC, commune, eclairage, n, kL, conso, prodT, part, achatC: achat, vente, opex, lampesE, gainHab, gain: gainHab + vente, cout, surplus: Math.max(0, prodT - conso) };
   },
+  // (v164) les nuisances : chaque installation fait perdre son % aux habitants qui vivent dans son rayon ;
+  // la satisfaction de la ville est la moyenne de tous les habitants
+  NUIS_TYPE: { epuration: 'station_epuration', recyclage: 'centre_recyclage', compostage: 'centre_compostage', incinerateur: 'incinerateur',
+               enfouissement: 'centre_enfouissement', solaire: 'solar', eolienne: 'eolienne', geothermie: 'centrale_geothermie', nucleaire: 'centrale_nucleaire' },
+  nuisance(m){
+    const T = this.NUIS_TYPE[m.id]; if(!m.nuis || !T) return null;
+    const B = game.buildings.filter(b => b.type === T && (b.service === m.id || !b.service));
+    if(!B.length) return null;
+    const r = m.nuis[1], hab = h => (defOf(h).capacity || 1);
+    let tot = 0, pres = 0, n = 0;
+    Lampes.maisons().forEach(h => { const c = hab(h); tot += c; if(B.some(b => Math.hypot(b.u - h.u, b.v - h.v) <= r)){ pres += c; n++; } });
+    return { maisons: n, part: tot ? pres / tot : 0, points: m.nuis[0] * (tot ? pres / tot : 0) };
+  },
+  nuisances(){
+    const k = game.buildings.length + '|' + Object.keys(this.etat().mesures).join(',');
+    if(this._nz && this._nz.k === k && Date.now() - this._nz.t < 5000) return this._nz.v;
+    let v = 0;
+    Mesures.LISTE.forEach(m => { if(m.nuis && Mesures.prise(m.id)){ const N = this.nuisance(m); if(N) v += N.points; } });
+    this._nz = { k, t: Date.now(), v };
+    return v;
+  },
+  satisfaction(){ return Math.max(0, Math.min(100, Math.round((this.etat().satisf || 42) - this.nuisances()))); },
   // (v161) les arbres : on règle une densité (arbres par hectare du bourg) ; la plantation se paie le jour
   // où elle se fait, puis chaque arbre s'entretient (élagage, arrosage les premières années)
   ARBRES: { cran: 5, prix: 400, entretienAn: 30 },     // arbres/ha par cran ; € par arbre planté ; € par arbre et par an
@@ -9805,27 +9827,27 @@ const Mesures = {
     { id: 'reseau', dom: 'eau', bat: true, ico: '🚧', nom: "Rénover le réseau d'eau",
       txt: "On remplace les conduites de 50 ans, rue par rue. Les fuites deviennent rares : on achète beaucoup moins d'eau pour rien, et le réseau neuf coûte bien moins à entretenir.",
       cout: 650000, rend: 0.20, renove: true, satisf: 1 },
-    { id: 'epuration', dom: 'eau', bat: true, ico: '🏭', nom: "Construire une station d'épuration",
+    { id: 'epuration', nuis: [15, 6], dom: 'eau', bat: true, ico: '🏭', nom: "Construire une station d'épuration",
       txt: "Les eaux usées de la commune (douches, éviers, toilettes) sont traitées chez nous, au lieu de payer l'intercommunalité pour le faire. Il faut une équipe pour la faire tourner, et ça sent un peu.",
-      cout: 500000, assain: true, capM3: 250, pollution: 2, satisf: 1 },
+      cout: 500000, assain: true, capM3: 250, pollution: 2 },
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
       txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
     // --- l'électricité (v162) : nos centrales ; ce qu'elles produisent couvre d'abord la ville, le reste est vendu
     { id: 'prix_elec', dom: 'elec', prixTaxe: 'elec', ico: '💶', nom: "Le prix de l'électricité",
       txt: "Ce que paient les habitants pour chaque kWh. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau prix s'applique le lendemain." },
-    { id: 'solaire', dom: 'elec', bat: true, ico: '☀️', nom: 'Construire une centrale solaire', ordre: 1,
+    { id: 'solaire', nuis: [2, 4], dom: 'elec', bat: true, ico: '☀️', nom: 'Construire une centrale solaire', ordre: 1,
       txt: "Un champ de panneaux au sol, au bord du bourg (1 mégawatt). Elle produit le jour, surtout l'été. Rien ne tourne, rien ne fume.",
-      cout: 900000, capKWh: 3000, rachat: 0.07, opex: 0.015, satisf: 1 },
-    { id: 'eolienne', dom: 'elec', bat: true, ico: '🌬️', nom: 'Construire une éolienne', ordre: 2,
+      cout: 900000, capKWh: 3000, rachat: 0.07, opex: 0.015 },
+    { id: 'eolienne', nuis: [5, 14], dom: 'elec', bat: true, ico: '🌬️', nom: 'Construire une éolienne', ordre: 2,
       txt: "Un mât de 120 m dans les champs (2 mégawatts). Elle tourne quand il y a du vent, jour et nuit. On la voit de partout, et on l'entend un peu.",
-      cout: 3000000, capKWh: 11500, rachat: 0.08, opex: 0.012, satisf: -3 },
-    { id: 'geothermie', dom: 'elec', bat: true, ico: '🌋', nom: 'Construire une centrale géothermique', ordre: 3,
+      cout: 3000000, capKWh: 11500, rachat: 0.08, opex: 0.012 },
+    { id: 'geothermie', nuis: [10, 6], dom: 'elec', bat: true, ico: '🌋', nom: 'Construire une centrale géothermique', ordre: 3,
       txt: "Deux forages à 4 km de profondeur : on remonte une eau à 160 °C, elle fait tourner une turbine, puis on la réinjecte (1,5 mégawatt). Elle produit tout le temps. Les forages peuvent faire trembler un peu la terre.",
-      cout: 12000000, capKWh: 30000, rachat: 0.10, opex: 0.025, satisf: -2 },
-    { id: 'nucleaire', dom: 'elec', bat: true, ico: '⚛️', nom: 'Construire une centrale nucléaire', ordre: 4,
+      cout: 12000000, capKWh: 30000, rachat: 0.10, opex: 0.025 },
+    { id: 'nucleaire', nuis: [35, 20], dom: 'elec', bat: true, ico: '⚛️', nom: 'Construire une centrale nucléaire', ordre: 4,
       txt: "Un petit réacteur modulaire (50 mégawatts) : il produit énormément, tout le temps, sans fumée. Mais il coûte une fortune, et il laisse des déchets radioactifs à garder des siècles.",
-      cout: 400000000, capKWh: 1080000, rachat: 0.07, opex: 0.03, satisf: -12 },
+      cout: 400000000, capKWh: 1080000, rachat: 0.07, opex: 0.03 },
     // --- la sécurité (v162)
     { id: 'lampes_maisons', dom: 'securite', lampes: true, ico: '💡', nom: 'Un lampadaire devant chaque maison',
       txt: "Toutes les maisons ont un lampadaire devant chez elles : on rentre le soir sans marcher dans le noir. La pose se paie le jour où elle se fait ; ensuite il faut l'électricité et l'entretien. Les maisons construites plus tard ont aussi le leur.",
@@ -9844,18 +9866,18 @@ const Mesures = {
     { id: 'incineration', dom: 'dechets', ico: '🔥', nom: "Envoyer nos déchets à l'incinérateur de la région", etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
       txt: "Tout ce qui n'est pas trié ni composté part à l'incinérateur de la région au lieu d'être enfoui : recyclables, organiques, résiduels. Seuls les déchets ultimes, qui ne brûlent pas, partent encore à l'enfouissement. L'incinération se paie et se taxe aussi, mais moins que l'enfouissement.",
       capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incin', satisf: 1 },
-    { id: 'recyclage', dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un centre de recyclage', etape: 1, quoi: 'de recyclables',
+    { id: 'recyclage', nuis: [10, 5], dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un centre de recyclage', etape: 1, quoi: 'de recyclables',
       txt: "Notre propre centre de tri, avec ses bacs jaunes : la commune trie elle-même ses recyclables et revend les matières (papier, carton, verre, métaux). Il remplace le centre de tri de la région.",
-      cout: 400000, cap: 0.3, capte: { rec: 0.75 }, canal: 'recy', remplace: 'tri', effet: { collecte: 0.03, admin: 0.02 }, satisf: 2 },
-    { id: 'compostage', dom: 'dechets', bat: true, ico: '🌱', nom: 'Construire un centre de compostage', etape: 2, quoi: 'de déchets organiques',
+      cout: 400000, cap: 0.3, capte: { rec: 0.75 }, canal: 'recy', remplace: 'tri', effet: { collecte: 0.03, admin: 0.02 } },
+    { id: 'compostage', nuis: [15, 6], dom: 'dechets', bat: true, ico: '🌱', nom: 'Construire un centre de compostage', etape: 2, quoi: 'de déchets organiques',
       txt: "Notre plateforme de compostage, et un bac marron pour chaque foyer : les restes de repas et les déchets verts deviennent un compost vendu aux agriculteurs. Elle remplace la plateforme de la région.",
-      cout: 180000, cap: 0.3, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', remplace: 'organiques', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3, satisf: 2 },
-    { id: 'incinerateur', dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un incinérateur', etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
+      cout: 180000, cap: 0.3, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', remplace: 'organiques', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3 },
+    { id: 'incinerateur', nuis: [40, 10], dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un incinérateur', etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
       txt: "Notre propre usine d'incinération : tout ce qui n'est pas trié ni composté (recyclables, organiques, résiduels), le nôtre et celui des communes voisines qui nous paient, y est brûlé, et la chaleur est revendue. Les déchets ultimes, eux, ne brûlent pas. Très cher à construire, et sa cheminée fume. Il remplace l'incinérateur de la région.",
-      cout: 1200000, cap: 1.0, capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, pollution: 40, satisf: -6 },
-    { id: 'enfouissement', dom: 'dechets', bat: true, ico: '⛰️', nom: "Construire un centre d'enfouissement", etape: 4, quoi: 'de déchets (les ultimes et tout ce qui reste)',
+      cout: 1200000, cap: 1.0, capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, pollution: 40 },
+    { id: 'enfouissement', nuis: [30, 10], dom: 'dechets', bat: true, ico: '⛰️', nom: "Construire un centre d'enfouissement", etape: 4, quoi: 'de déchets (les ultimes et tout ce qui reste)',
       txt: "Notre propre décharge, dans un casier étanche : les déchets ultimes, et tout ce qui n'est ni trié, ni composté, ni brûlé, y sont enterrés. On ne paie plus la région, mais la taxe de l'État reste due, et ça ne compte pas pour les 10 % qu'il exige. Ça sent, les mouettes tournent autour.",
-      cout: 900000, cap: 1.2, capte: { rec: 1, ali: 1, org: 1, res: 1, ult: 1 }, canal: 'enfc', effet: { admin: 0.02 }, pollution: 12, satisf: -8 }
+      cout: 900000, cap: 1.2, capte: { rec: 1, ali: 1, org: 1, res: 1, ult: 1 }, canal: 'enfc', effet: { admin: 0.02 }, pollution: 12 }
   ],
   // (v159) la taille d'une installation : chaque agrandissement double sa capacité (autant de fois qu'on veut)
   AGRANDIR: 0.6,           // un agrandissement coûte 60 % du prix de la construction
@@ -10136,13 +10158,13 @@ const Mesures = {
     const B = Budget.jour(), g = Budget.etat(), enf = Budget.enfouis();
     const eur = n => Math.round(n).toLocaleString('fr-FR') + ' €';
     let bio = 3; try{ bio = Bio.note(); }catch(e){}
-    const sat = Math.round(g.satisf || 42);
+    const sat = Budget.satisfaction(), nz = Math.round(Budget.nuisances());
     const L = [
       (() => { const an = Budget.annees(), d = Budget.dette();
         const txt = d <= 0 ? `peut descendre jusqu'à ${fmtMoneyShort(-Budget.plafond())}` : an === Infinity ? `dans le rouge, sans bénéfice pour remonter` : `dans le rouge : ${an.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ans de bénéfices pour remonter`;
         return { t: '💶 Finances', v: fmtMoneyShort(game.money), i: `solde du jour : ${B.solde >= 0 ? '+' : '−'}${eur(Math.abs(B.solde))} · ${txt}`,
           c: an > 12 || B.solde < 0 ? 'mal' : an > 8 ? 'bof' : 'bien', j: d > 0 ? Math.max(3, 100 - an / 12 * 100) : null }; })(),
-      { t: '🙂 Satisfaction', v: sat + ' %', i: sat < 40 ? 'les habitants râlent' : sat < 60 ? 'les habitants attendent du changement' : 'les habitants sont contents', c: sat < 40 ? 'mal' : sat < 60 ? 'bof' : 'bien', j: sat },
+      { t: '🙂 Satisfaction', v: sat + ' %', i: (sat < 40 ? 'les habitants râlent' : sat < 60 ? 'les habitants attendent du changement' : 'les habitants sont contents') + (nz ? ` · −${nz} points à cause des installations autour des maisons` : ''), c: sat < 40 ? 'mal' : sat < 60 ? 'bof' : 'bien', j: sat },
       { t: '👥 Habitants', v: B.hab.toLocaleString('fr-FR'), i: Quartier.enCours() ? Quartier.enCours().maisons + ' maisons prévues demain' : 'population stable', c: 'bof' },
       { t: '♻️ Déchets', v: Math.round(enf * 100) + ' % enfouis', i: "l'État exige 10 % au plus", c: enf > 0.5 ? 'mal' : enf > 0.1 ? 'bof' : 'bien', j: Math.round((1 - enf) * 100) },
       (() => { const W = Budget.eau(), r = Math.round(W.rend * 100);
@@ -10264,6 +10286,11 @@ const Mesures = {
     if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
     if(!pris && Math.abs(g) >= 1) effet.push(`au total : ${g >= 0 ? '+' : '−'}${rond(g).toLocaleString('fr-FR')} € par jour`);
     if(m.satisf) effet.push(`${m.satisf > 0 ? '+' : '−'}${Math.abs(m.satisf)} % de satisfaction`);
+    if(m.nuis){
+      const N = Budget.nuisance(m), dist = (m.nuis[1] * 15).toLocaleString('fr-FR') + ' m';
+      effet.push(N && pris ? `−${m.nuis[0]} % de satisfaction pour ${N.maisons} maison${N.maisons > 1 ? 's' : ''} à moins de ${dist} : −${Math.round(N.points)} point${Math.round(N.points) > 1 ? 's' : ''} pour la ville`
+                           : `−${m.nuis[0]} % de satisfaction pour les habitants à moins de ${dist}`);
+    }
     const r = Budget.etat().mesures[m.id], emp = m.bat ? Budget.aEmprunter(m.cout) : 0;
     const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
     const bout = pris && !m.bat ? (r.fin ? `<div class="attente tap stop" data-annuler="${m.id}">S'arrête demain<small>toucher pour la garder</small></div>`
@@ -14731,7 +14758,7 @@ const Matin = {
     if(vig.length) L.push({ t: 'Depuis ce matin : ' + vig.map(x => x[0].replace(/^\S+\s/, '') + ' (' + x[1] + ')').join(', ') + '.', vue: coeur, z: 1.3 });
     const ch = Object.entries(Budget.etat().mesures).filter(([id, r]) => r.chantier && Date.now() >= r.chantier && Date.now() < r.debut).map(([id]) => Mesures.de(id)).filter(Boolean);
     if(ch.length) L.push({ t: 'En chantier aujourd\'hui : ' + ch.map(x => x.nom.toLowerCase()).join(', ') + '. Ce sera en service demain.', vue: coeur, z: 1.3 });
-    const sat = Math.round(Budget.etat().satisf || 42), pol = Budget.pollution();
+    const sat = Budget.satisfaction(), pol = Budget.pollution();
     const dit = [];
     if(sat < 40) dit.push('Les habitants grognent.'); else if(sat > 65) dit.push('Les habitants ont le sourire.');
     if(pol >= 40) dit.push("L'air sent mauvais, on me le dit partout.");
