@@ -71,7 +71,8 @@ K.sphere('Tas_mur1', 0.55, HX - 0.45, HY, 0.15, compost, sx=1.1, sy=1.2, sz=0.75
 K.sphere('Tas_mur2', 0.5, HX + 0.45, HY + 0.1, 0.15, compostC, sx=1.1, sy=1.2, sz=0.7)
 # dehors : les andains qui fermentent, et les déchets verts qui arrivent
 for i in range(3):
-    K.sphere('Andain%d' % i, 0.45, 0.25 + i * 0.62, 0.55, 0.05, compost if i % 2 else compostC, sx=0.6, sy=3.2, sz=0.8)
+    K.prisme('Andain%d' % i, [(-0.27, 0), (0.27, 0), (0.17, 0.3), (0.06, 0.38), (-0.06, 0.38), (-0.17, 0.3)], 2.6, 'Y',
+             compost if i % 2 else compostC, x=0.25 + i * 0.62, y=0.65, z=0.03, bev=0.05)
 K.sphere('Verts1', 0.55, 1.45, -1.3, 0.1, vert, sx=1.2, sy=1.0, sz=0.8)
 K.sphere('Verts2', 0.35, 0.95, -1.55, 0.08, vert, sx=1.0, sy=1.0, sz=0.8)
 for i in range(5):
