@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v164</div>
+      <div class="menu-foot">Prototype · v165</div>
     </div>
   </div>
 
@@ -9031,7 +9031,8 @@ const Budget = {
     { k: 'traitement', nom: "Déchets : traitement", v: 0, dechets: true },
     { k: 'taxes',     nom: "Déchets : taxes (enfouissement, incinération)", v: 0, dechets: true },
     { k: 'elec',      nom: "Électricité : achat, réseau, centrales, éclairage des rues", v: 0.15 },
-    { k: 'entretien', nom: "Entretien des routes, des bâtiments et des arbres",  v: 0.25 }
+    { k: 'entretien', nom: "Entretien des routes, des bâtiments et des arbres",  v: 0.25 },
+    { k: 'securite',  nom: "Sécurité : police municipale, caméras", v: 0 }
   ],
   etat(){
     if(!game.gestion) game.gestion = { satisf: 42, mesures: {} };
@@ -9270,6 +9271,7 @@ const Budget = {
   coef(k, extra){
     if(k === 'eau') return Math.max(0, this.eau(extra).coutHab);
     if(k === 'elec'){ const El = this.elec(extra); return El.cout / Math.max(1, El.hab); }
+    if(k === 'securite'){ const hab = Math.max(1, game.population || 1000); return this.actives(extra).reduce((n, m) => n + (m.coutJour || 0), 0) / hab; }
     const P = this.POSTES.find(x => x.k === k);
     let v = P ? P.v : 0;
     if(k === 'traitement' || k === 'taxes') v = this.coutDechets(extra)[k];
@@ -9849,6 +9851,15 @@ const Mesures = {
       txt: "Un petit réacteur modulaire (50 mégawatts) : il produit énormément, tout le temps, sans fumée. Mais il coûte une fortune, et il laisse des déchets radioactifs à garder des siècles.",
       cout: 400000000, capKWh: 1080000, rachat: 0.07, opex: 0.03 },
     // --- la sécurité (v162)
+    { id: 'patrouille_jour', dom: 'securite', ico: '🚓', nom: 'Une patrouille de police le jour',
+      txt: "Deux policiers municipaux font le tour du bourg en journée : sortie de l'école, marché, grande rue. On les voit, on leur parle.",
+      coutJour: 250, satisf: 3 },
+    { id: 'patrouille_nuit', dom: 'securite', ico: '🌙', nom: 'Une patrouille de police la nuit',
+      txt: "Deux policiers municipaux tournent la nuit, de 22 h à 6 h. Le travail de nuit est payé plus cher que celui de jour.",
+      coutJour: 330, satisf: 3 },
+    { id: 'cameras', dom: 'securite', bat: true, ico: '📹', nom: 'Installer des caméras de surveillance',
+      txt: "Quinze caméras sur la place de la mairie, devant l'école, aux entrées du bourg et sur le parking. Les images sont gardées un mois. Certains se sentent plus en sécurité, d'autres n'aiment pas être filmés.",
+      cout: 120000, coutJour: 40, satisf: 1 },
     { id: 'lampes_maisons', dom: 'securite', lampes: true, ico: '💡', nom: 'Un lampadaire devant chaque maison',
       txt: "Toutes les maisons ont un lampadaire devant chez elles : on rentre le soir sans marcher dans le noir. La pose se paie le jour où elle se fait ; ensuite il faut l'électricité et l'entretien. Les maisons construites plus tard ont aussi le leur.",
       satisf: 3 },
@@ -10267,6 +10278,7 @@ const Mesures = {
       if(m.rend && b.achete < a.achete) effet.push(`−${rond((1 - b.achete / a.achete) * 100)} % d'eau achetée (les fuites)`);
       if(m.rend && b.cout < a.cout - 1) effet.push(`coût de l'eau −${rond((1 - b.cout / a.cout) * 100)} %`);
     }
+    if(m.coutJour) effet.push(m.bat ? `ensuite ${rond(m.coutJour)} € par jour (entretien, abonnement)` : `coûte ${rond(m.coutJour)} € par jour`);
     if(m.assain){ const E = Budget.EAU, W = Budget.eau(pris ? null : m.id);
       effet.push(`traite ${Math.round(Math.min(W.conso, this.capOf(m)))} m³ d'eaux usées par jour, sur ${this.capOf(m)} m³ possibles${W.conso > this.capOf(m) ? ` : plein, la région traite les ${Math.round(W.conso - this.capOf(m))} m³ de trop` : ''}`);
       effet.push(`${E.assainStation.toFixed(2).replace('.', ',')} € le m³ (la région : ${E.assainInterco.toFixed(2).replace('.', ',')} €)`); }
@@ -10284,7 +10296,7 @@ const Mesures = {
     if(m.pollution && !pris) effet.push(`+${rond(m.pollution)} % de pollution de l'air`);
     if(m.remplace && !pris) effet.push(`remplace : ${this.de(m.remplace).nom.toLowerCase()}`);
     if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
-    if(!pris && Math.abs(g) >= 1) effet.push(`au total : ${g >= 0 ? '+' : '−'}${rond(g).toLocaleString('fr-FR')} € par jour`);
+    if(!pris && Math.abs(g) >= 1 && !(m.coutJour && !m.bat && Math.abs(g + m.coutJour) < 1)) effet.push(`au total : ${g >= 0 ? '+' : '−'}${rond(g).toLocaleString('fr-FR')} € par jour`);
     if(m.satisf) effet.push(`${m.satisf > 0 ? '+' : '−'}${Math.abs(m.satisf)} % de satisfaction`);
     if(m.nuis){
       const N = Budget.nuisance(m), dist = (m.nuis[1] * 15).toLocaleString('fr-FR') + ' m';
