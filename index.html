@@ -2853,7 +2853,7 @@ body{ color:var(--ne-ardoise); }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v160</div>
+      <div class="menu-foot">Prototype · v161</div>
     </div>
   </div>
 
@@ -9030,7 +9030,7 @@ const Budget = {
     { k: 'traitement', nom: "Déchets : traitement", v: 0, dechets: true },
     { k: 'taxes',     nom: "Déchets : taxes (enfouissement, incinération)", v: 0, dechets: true },
     { k: 'elec',      nom: "Électricité (bâtiments, éclairage)",     v: 0.15 },
-    { k: 'entretien', nom: "Entretien des routes et des bâtiments",  v: 0.25 }
+    { k: 'entretien', nom: "Entretien des routes, des bâtiments et des arbres",  v: 0.25 }
   ],
   etat(){
     if(!game.gestion) game.gestion = { satisf: 42, mesures: {} };
@@ -9193,14 +9193,32 @@ const Budget = {
     return { hab, conso, menages, autres, rend, achete, fuites, fuite: 1 - rend, station, neuf, traiteSt, capSt, achatC, assainC, entretienC, autresC,
              cout, gain, prix, coutHab: hab > 0 ? cout / hab : 0, regie: false };
   },
+  // (v161) les arbres : on règle une densité (arbres par hectare du bourg) ; la plantation se paie le jour
+  // où elle se fait, puis chaque arbre s'entretient (élagage, arrosage les premières années)
+  ARBRES: { cran: 5, prix: 400, entretienAn: 30 },     // arbres/ha par cran ; € par arbre planté ; € par arbre et par an
+  hectares(){
+    const k = game.buildings.length;
+    if(this._ha && this._ha.k === k) return this._ha.v;
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    game.buildings.forEach(b => { const d = defOf(b); if(!d || !['house', 'block', 'shop', 'mairie', 'civic', 'ouvrier'].includes(d.kind)) return;
+      u0 = Math.min(u0, b.u); u1 = Math.max(u1, b.u); v0 = Math.min(v0, b.v); v1 = Math.max(v1, b.v); });
+    const v = u1 > u0 ? Math.max(5, Math.round((u1 - u0 + 1) * (v1 - v0 + 1) * 0.75 * 225 / 10000)) : 20;   // une case ≈ 15 m × 15 m
+    this._ha = { k, v };
+    return v;
+  },
+  arbres(){ return (game.planted || []).length; },
+  arbresPlantes(){ return this.etat().arbresPlantes || 0; },
+  densite(){ return this.arbres() / this.hectares(); },
+  entretienArbres(){ return this.arbresPlantes() * this.ARBRES.entretienAn / 365; },
   // (v144) la pollution de l'air, de 0 (air pur) à 100 (très polluée)
   POLLUTION0: 8,
-  pollution(extra){ return Math.max(0, Math.min(100, Math.round(this.POLLUTION0 + this.actives(extra).reduce((n, m) => n + (m.pollution || 0), 0)))); },
+  pollution(extra){ return Math.max(0, Math.min(100, Math.round(this.POLLUTION0 + this.actives(extra).reduce((n, m) => n + (m.pollution || 0), 0) - this.arbresPlantes() / 60))); },
   coef(k, extra){
     if(k === 'eau') return Math.max(0, this.eau(extra).coutHab);
     const P = this.POSTES.find(x => x.k === k);
     let v = P ? P.v : 0;
     if(k === 'traitement' || k === 'taxes') v = this.coutDechets(extra)[k];
+    else if(k === 'entretien'){ this.actives(extra).forEach(m => { if(m.effet && m.effet[k]) v += m.effet[k]; }); v += this.entretienArbres() / Math.max(1, game.population || 1000); }
     else this.actives(extra).forEach(m => { if(m.effet && m.effet[k]) v += m.effet[k]; });
     return Math.max(0, v);
   },
@@ -9364,17 +9382,20 @@ const Services = {
   },
   a(type){ return game.buildings.filter(b => b.type === type).length; },
   // des arbres sur des cases libres de la commune : le long des rues, près de la mairie et de l'école
-  planter(n){
+  planter(n, R){
+    R = R || 16;
     const c = this.centre(), ess = ['plant_tilleul', 'plant_erable', 'plant_cerisier', 'plant_platane', 'plant_bouleau', 'plant_tilleul', 'plant_pommier'];
     const repere = game.buildings.filter(b => ['mairie', 'ecole'].includes(defOf(b).kind === 'mairie' ? 'mairie' : b.type));
     const deja = new Set((game.planted || []).map(e => String(e).split('|')[0]));
     const L = [];
-    for(let du = -16; du <= 16; du++) for(let dv = -16; dv <= 16; dv++){
+    for(let du = -R; du <= R; du++) for(let dv = -R; dv <= R; dv++){
       const u = Math.round(c.u) + du, v = Math.round(c.v) + dv;
-      if(deja.has(u + ',' + v) || !this.ok(u, v) || World.hasTrees(u, v) || !bordDeRoute(u, v)) continue;
+      // (v161) d'abord le long des rues ; quand on plante beaucoup, aussi sur les pelouses libres du bourg
+      const bord = bordDeRoute(u, v);
+      if(deja.has(u + ',' + v) || !this.ok(u, v) || World.hasTrees(u, v) || (!bord && R <= 16)) continue;
       const pres = repere.some(b => Math.abs(b.u - u) < 3.2 && Math.abs(b.v - v) < 3.2);
       const d = Math.hypot(du, dv);
-      L.push({ u, v, s: d * 0.6 - (pres ? 8 : 0) + ((u * 31 + v * 17) % 7) * 0.9 });
+      L.push({ u, v, s: d * 0.6 - (pres ? 8 : 0) + ((u * 31 + v * 17) % 7) * 0.9 + (bord ? 0 : 40) });
     }
     L.sort((a, b) => a.s - b.s);
     // pas deux arbres côte à côte : un peu d'air entre eux
@@ -9740,6 +9761,8 @@ const Mesures = {
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
       txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
+    { id: 'arbres_ha', dom: 'env', arbres: true, ico: '🌳', nom: 'Planter des arbres',
+      txt: "Des arbres dans les rues, sur la place, autour de l'école. On choisit combien d'arbres par hectare du bourg. La plantation se paie le jour où elle se fait ; ensuite chaque arbre s'entretient (élagage, arrosage les premières années)." },
     { id: 'prevention_dechets', dom: 'dechets', ico: '📣', nom: 'Faire de la prévention', etape: 0,
       txt: "Des affiches, des stop-pub, des ateliers de réparation, une animation à l'école : chacun jette un peu moins. Il faut un animateur pour la faire vivre.",
       reduit: { tout: 0.05 }, effet: { admin: 0.02 }, satisf: 1 },
@@ -9853,7 +9876,11 @@ const Mesures = {
   cran(k, d){
     const g = Budget.etat();
     const T = g.tarifsProchain = g.tarifsProchain || Object.assign({}, g.tarifs || {});
-    const v = Math.max(-10, Math.min(10, (T[k] || 0) + d));
+    const v = Math.max(k === 'arbres' ? 0 : -10, Math.min(k === 'arbres' ? 40 : 10, (T[k] || 0) + d));
+    if(k === 'arbres' && d > 0){
+      const n = Math.round((v - Budget.crans('arbres')) * Budget.ARBRES.cran * Budget.hectares()), cout = n * Budget.ARBRES.prix;
+      if(n > 0 && !Budget.peutFinancer(cout)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(cout)); return; }
+    }
     if(v === (T[k] || 0)) return;
     T[k] = v;
     if(typeof Son !== 'undefined') Son.joue('pose');
@@ -9892,6 +9919,26 @@ const Mesures = {
         out.push(k === 'eau' ? ["💶 Prix de l'eau", `${(Budget.PRIX_EAU + Budget.CRAN.eau * (apres[k] || 0)).toFixed(2).replace('.', ',')} € le m³ (${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur)`]
                              : ["💶 Taxe des ordures", `${(Budget.TEOM + Budget.CRAN.teom * (apres[k] || 0)).toFixed(2).replace('.', ',')} € par habitant et par jour (${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur)`]);
       });
+      const da = (apres.arbres || 0) - (avant.arbres || 0);
+      if(da){
+        const A = Budget.ARBRES, n = Math.round(Math.abs(da) * A.cran * Budget.hectares());
+        if(da > 0){
+          const avantN = (game.planted || []).length;
+          try{ Services.planter(n, 30); }catch(e){}
+          const fait = (game.planted || []).length - avantN;
+          game.money -= fait * A.prix;
+          g.arbresPlantes = (g.arbresPlantes || 0) + fait;
+          g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + da));
+          out.push(['🌳 Arbres', `${fait} arbres plantés (${(fait * A.prix).toLocaleString('fr-FR')} €)${fait < n ? ' : plus de place dans les rues pour les autres' : ''}`]);
+        } else {
+          const k2 = Math.min(n, g.arbresPlantes || 0);
+          game.planted = (game.planted || []).slice(0, Math.max(0, (game.planted || []).length - k2));
+          g.arbresPlantes = Math.max(0, (g.arbresPlantes || 0) - k2);
+          g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + 2 * da));
+          out.push(['🪓 Arbres', `${k2} arbres abattus`]);
+        }
+        try{ World.build(game.seed, game.buildings, game.cleared, game.planted); }catch(e){}
+      }
       g.tarifs = Object.assign({}, apres);
       delete g.tarifsProchain;
     }
@@ -10055,6 +10102,14 @@ const Mesures = {
       const bts = [50000, 100000, 200000].map(v => `<div class="go${Budget.peutEmprunter(v) ? '' : ' off'}" data-emprunt="${v}">${fmtMoneyShort(v)}</div>`).join('');
       return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e" style="color:${d >= pl ? '#C2453F' : '#46566A'}">Reste à rembourser : ${fmtMoneyShort(d)} sur ${fmtMoneyShort(pl)} possibles. La banque prête jusqu'à 12 ans d'épargne : la commune met de côté ${fmtMoneyShort(Math.max(0, Budget.epargneAn()))} par an${Budget.epargneJour() <= 0 ? ', donc rien pour l\'instant' : ''}.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">${bts}</div></div>`;
     }
+    if(m.arbres){
+      const A = Budget.ARBRES, ha = Budget.hectares(), auj = Budget.crans('arbres'), dem = Budget.crans('arbres', true);
+      const d = dem - auj, n = Math.round(Math.abs(d) * A.cran * ha), f1 = x => x.toFixed(1).replace('.', ',');
+      const ent = n * A.entretienAn / 365;
+      return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div>
+        <div class="e">Aujourd'hui : ${f1(Budget.densite())} arbres par hectare (${Budget.arbres()} arbres)${d > 0 ? `<br>Demain : ${n} arbres plantés · coûte ${eur(n * A.prix)} une fois · entretien +${eur(ent)} par jour · +${d} % de satisfaction` : d < 0 ? `<br>Demain : ${n} arbres abattus · entretien −${eur(ent)} par jour · −${2 * -d} % de satisfaction` : ''}</div>
+        <div class="taux" style="align-items:center"><span data-cran="arbres|-1" style="font-size:18px;padding:4px 16px">−</span><b style="min-width:96px;text-align:center">+${dem * A.cran} par ha</b><span data-cran="arbres|1" style="font-size:18px;padding:4px 16px">+</span></div></div>`;
+    }
     if(m.prixTaxe){
       const k = m.prixTaxe, auj = Budget.crans(k), dem = Budget.crans(k, true), hab = game.population;
       const val = c => k === 'eau' ? (Budget.PRIX_EAU + Budget.CRAN.eau * c) : (Budget.TEOM + Budget.CRAN.teom * c);
@@ -10151,6 +10206,14 @@ const Mesures = {
     </div>
     <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan de l'eau : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par jour</div>`;
   },
+  bilanEnv(){
+    const e = n => Math.round(n).toLocaleString('fr-FR') + ' €';
+    return `<div class="mz-bilan">
+      ${this.tuile('🌳', 'Arbres', Budget.arbres().toLocaleString('fr-FR') + ' <small>dans le bourg</small>')}
+      ${this.tuile('📏', 'Densité', Budget.densite().toFixed(1).replace('.', ',') + ' <small>arbres par hectare</small>', Budget.hectares() + ' hectares de bourg')}
+      ${this.tuile('🧾', 'Entretien', e(Budget.entretienArbres()) + ' <small>par jour</small>', Budget.ARBRES.entretienAn + ' € par arbre et par an')}
+    </div>`;
+  },
   bilanDechets(){
     const hab = game.population != null ? game.population : Housing.target();
     const C = Budget.coutDechets(), F = C.flux.F, e = n => (n < 0 ? '−' : '') + Math.round(Math.abs(n)).toLocaleString('fr-FR') + ' €';
@@ -10195,14 +10258,15 @@ const Mesures = {
       const [ico, nom] = this.DOMAINES[this.vue];
       if(T) T.textContent = ico + ' ' + nom;
       const M = this.LISTE.filter(m => m.dom === this.vue);
-      const normes = M.filter(m => !m.bat && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe);
+      const normes = M.filter(m => !m.bat && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe && !m.arbres);
       const bats = M.filter(m => m.bat || m.quartier);
-      const autres = M.filter(m => m.emprunt || m.subv || m.taxe || m.prixTaxe);
+      const autres = M.filter(m => m.emprunt || m.subv || m.taxe || m.prixTaxe || m.arbres);
       const I = this.IND[this.vue] ? ind(this.IND[this.vue]) : [];
       if(this.vue === 'env') I.push(...ind('Risques'));
       h = `<div class="mz-retour" data-vue="">‹ Gestion de la ville</div>`;
       if(this.vue === 'eau') h += this.bilanEau();
       else if(this.vue === 'dechets') h += this.bilanDechets();
+      else if(this.vue === 'env') h += this.bilanEnv();
       else if(I.length) h += `<div class="mz-ind" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${this.indHTML(I)}</div>`;
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
       if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe chaque jour dans le budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
