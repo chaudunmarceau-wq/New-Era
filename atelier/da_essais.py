@@ -95,6 +95,14 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
         aE[0].position, aE[0].color = 0.25, (0.55, 0.5, 0.75, 1); aE[1].position, aE[1].color = 0.9, (1, 1, 1, 1)
         L.new(ao.outputs['AO'], aor.inputs[0])
         c = mul(c, aor.outputs[0])
+    if nom.startswith('feuille') or nom == 'haie':
+        vo = _n(nt, 'ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 26
+        L.new(tc.outputs['Object'], vo.inputs['Vector'])
+        vr = _n(nt, 'ShaderNodeMapRange'); vr.inputs[1].default_value = 0.0; vr.inputs[2].default_value = 0.55
+        vr.inputs[3].default_value = 1.1; vr.inputs[4].default_value = 0.78; vr.clamp = True
+        L.new(vo.outputs['Distance'], vr.inputs[0])
+        vc = _n(nt, 'ShaderNodeCombineColor'); [L.new(vr.outputs[0], vc.inputs[i]) for i in range(3)]
+        c = mul(c, vc.outputs[0])
     L.new(c, em.inputs[0])
     return m
 
@@ -211,7 +219,7 @@ def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'):
         if pz < -0.55: continue
         haut = (pz + 0.55) / 1.35
         m = 'feuilleJ' if haut > 0.8 and random.random() < 0.5 else ('feuille2' if haut > 0.45 else ('feuille' if haut > 0.15 else 'feuille3'))
-        amas(nom + '_f%d' % i, r * random.uniform(0.26, 0.38), x + px * r * 0.82, y + py * r * 0.82, hc + pz * r * 0.82, m, rugo=0.3, sub=2, graine=g + i)
+        amas(nom + '_f%d' % i, r * random.uniform(0.26, 0.38), x + px * r * 0.82, y + py * r * 0.82, hc + pz * r * 0.82, m, rugo=0.24, sub=3, graine=g + i)
 
 def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
     """Un buisson rond, en cinq touffes cabossées, piqué de fleurs."""
@@ -219,7 +227,7 @@ def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
     amas(nom + '_c', r, x, y, r * 0.55, 'feuille3', sz=0.75, rugo=0.2, sub=2, graine=g)
     for i in range(5):
         a = i * 1.26 + g
-        amas(nom + '_%d' % i, r * random.uniform(0.5, 0.65), x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.55, r * random.uniform(0.55, 0.85), random.choice(['feuille', 'feuille2', 'haie']), rugo=0.3, sub=2, graine=g + i)
+        amas(nom + '_%d' % i, r * random.uniform(0.5, 0.65), x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.55, r * random.uniform(0.55, 0.85), random.choice(['feuille', 'feuille2', 'haie']), rugo=0.24, sub=3, graine=g + i)
     if fleurs:
         c = coul or random.choice(['fleur1', 'fleur2', 'fleur3', 'fleur4'])
         for i in range(14):
@@ -331,9 +339,9 @@ fenetre('H_F4', HX + 0.71, HY, 0.45, 0.28, 0.36, '+x', volets=True); fenetre('H_
 cyl('H_Lanterne', 0.05, 0.12, HX + 0.65, HY - 0.68, 0.7, 'or_', seg=8)
 # --- la carte autour : arbres, haie, clôture, fleurs, un banc, un lampadaire, une fontaine
 arbre('A1', -2.85, -2.65, 2.0, 0.78); arbre('A2', 2.9, 2.95, 1.8, 0.68); arbre('A3', -2.95, 2.95, 2.3, 0.62, sorte='sapin')
-arbre('A4', 3.0, -2.95, 1.5, 0.5)
+arbre('A4', -3.05, 0.35, 1.5, 0.5)
 for i in range(7): buisson('Haie%d' % i, 0.25 + i * 0.36, 2.95, 0.2, fleurs=(i % 3 == 0), coul='fleur3')
-lierre('Lierre', MX - 1.31, MY - 1.6, MX - 1.31, MY - 0.4, 0.25, 1.7)
+lierre('Lierre', MX - 1.28, MY - 1.63, MX - 0.95, MY - 1.63, 0.25, 1.75, n=34)
 for i, (x, y, c) in enumerate([(0.95, 0.85, 'fleur1'), (2.55, 0.85, 'fleur4'), (0.55, -0.5, 'fleur2')]): buisson('PiedMur%d' % i, x, y, 0.18, coul=c)
 for i in range(9): cyl('Pique%d' % i, 0.03, 0.32, 0.9 + i * 0.3, 0.5, 0.0, 'cadre', seg=6)
 bloc('Lisse', 2.5, 0.03, 0.04, 2.1, 0.5, 0.22, 'cadre', bev=0)
