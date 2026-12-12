@@ -289,10 +289,10 @@ if STYLE == 'doux':
 
 def gazon(nom, zones, n=1600, exclure=None):
     if STYLE == 'doux':   # pas de brins : un gazon lisse, et quelques fleurs bien dessinées
-        for i in range(22):
+        for i in range(40):
             x0, x1, y0, y1 = random.choice(zones); cx, cy = random.uniform(x0, x1), random.uniform(y0, y1)
             if exclure and exclure(cx, cy): continue
-            fleur(nom + '_fl%d' % i, cx, cy, 0.04, random.choice(['fleur1', 'fleur3', 'fleur3', 'fleur2']), 0.06)
+            fleur(nom + '_fl%d' % i, cx, cy, 0.05, random.choice(['fleur1', 'fleur3', 'fleur3', 'fleur2']), 0.085)
             cyl(nom + '_tige%d' % i, 0.008, 0.04, cx, cy, 0.0, 'feuille', seg=6)
         return
     """Des milliers de brins d'herbe en touffes, dans un seul objet (trois tons)."""
@@ -429,10 +429,12 @@ if STYLE == 'doux':
     for k3, v3 in (('use_raytracing', True), ('use_gtao', True), ('gtao_distance', 0.6), ('use_soft_shadows', True)):
         try: setattr(sc.eevee, k3, v3)
         except Exception: pass
-    try: sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Punchy'
-    except Exception:
-        try: sc.view_settings.view_transform = 'Filmic'; sc.view_settings.look = 'Medium High Contrast'
-        except Exception: pass
+    vt = os.environ.get('NE_VT', 'Standard')
+    try:
+        sc.view_settings.view_transform = vt
+        sc.view_settings.look = 'AgX - Punchy' if vt == 'AgX' else 'None'
+    except Exception: pass
+    if vt == 'Standard': sun.data.energy = 2.5; bg.inputs[1].default_value = 0.62
 meta = A.rendre('da_' + STYLE, K.objets(), k=5, dossier=OUTD)
 bpy.ops.wm.save_mainfile()
 result_meta = meta
