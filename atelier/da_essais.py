@@ -42,6 +42,14 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
             L.new(n0.outputs['Fac'], r0.inputs[0])
             hs0 = _n(nt, 'ShaderNodeHueSaturation'); hs0.inputs['Color'].default_value = (*A.srgb(hexc), 1)
             L.new(r0.outputs[0], hs0.inputs['Value']); L.new(hs0.outputs[0], bs.inputs['Base Color'])
+        if nom == 'herbe' and STYLE == 'illustre':
+            tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.55; nz.inputs['Detail'].default_value = 3
+            nz.inputs['Distortion'].default_value = 0.6; L.new(tc.outputs['Object'], nz.inputs['Vector'])
+            cr = _n(nt, 'ShaderNodeValToRGB'); E = cr.color_ramp.elements; cr.color_ramp.interpolation = 'EASE'
+            E[0].position, E[0].color = 0.3, (*A.srgb('7FB84C'), 1); E[1].position, E[1].color = 0.72, (*A.srgb('B4D670'), 1)
+            e = E.new(0.5); e.color = (*A.srgb('95C85A'), 1)
+            L.new(nz.outputs['Fac'], cr.inputs[0]); L.new(cr.outputs[0], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.9
+            return m
         if nom in ('herbe',):
             # un gazon tondu : de grandes taches douces, à peine visibles
             tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.9; nz.inputs['Detail'].default_value = 1
@@ -140,7 +148,7 @@ PAL_DOUX = dict(herbe='8ACB5C', herbe2='A2D872', terre='D9B585', pave='F2E6CE', 
                 drapeau='5E9BE8', or_='F4D070', haie='54AA50', eau='8CDDEE')
 PAL = {
     'doux': PAL_DOUX,
-    'illustre': dict(PAL_DOUX, herbe='88B954', herbe2='A6CB6A', terre='A8744A', pave='E6DCC6', pave2='CFC2A6', mur='EEE7DA', mur2='E3D8C3', pierre='CBC2B2',
+    'illustre': dict(PAL_DOUX, herbe='88B954', terreF='8A5634', herbe2='A6CB6A', terre='A8744A', pave='E6DCC6', pave2='CFC2A6', mur='EEE7DA', mur2='E3D8C3', pierre='CBC2B2',
                      tuile='E27C50', tuile2='CB663E', ardoise='3F66C2', bois='A87650', boisF='6E4E36', volet='5AA2C2', porte='C4473E',
                      feuille='5C9A3E', feuille2='88BA58', tronc='75553A', haie='4E8C3C'),
     'peint':     dict(herbe='79C04A', herbe2='9BD45A', terre='C9A26A', pave='D8C7A6', pave2='BFAA88', mur='F4E3C3', mur2='EAD2A8', pierre='B9AE9C',
@@ -352,32 +360,115 @@ def touches(nom, centres, n, taille, tons):
         o = K._obj('%s_%s' % (nom, t), bm, touche_mat(t, PAL[t])); o['ne_sans_encre'] = True
 
 if STYLE == 'illustre':
-    PAL.setdefault('feuilleS', '3E6E34'); PAL.setdefault('feuilleL', 'A8CC62')
+    # Le feuillage « illustration » : de grosses touffes rondes (comme des nuages) qui se chevauchent, chacune
+    # peinte de la lumière vers l'ombre avec un glissement de teinte : vert-jaune au soleil, vert, puis vert-bleu
+    # sarcelle dans l'ombre. Un liseré de petites touches casse la silhouette, le filtre pictural fond le tout.
+    def soleil_dir():
+        sun = bpy.data.objects['LGT_Soleil']
+        return (sun.matrix_world.to_quaternion() @ Vector((0, 0, 1))).normalized()
+    def lobe_mat(nom, tons, alpha=False):
+        name = 'DA_illustre_lobe_%s%s' % (nom, '_a' if alpha else '')
+        m = bpy.data.materials.get(name)
+        if m: return m
+        m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); L = nt.links
+        out = _n(nt, 'ShaderNodeOutputMaterial'); bs = _n(nt, 'ShaderNodeBsdfPrincipled'); L.new(bs.outputs[0], out.inputs[0])
+        bs.inputs['Roughness'].default_value = 0.85
+        geo = _n(nt, 'ShaderNodeNewGeometry'); dv = _n(nt, 'ShaderNodeVectorMath'); dv.operation = 'DOT_PRODUCT'
+        L.new(geo.outputs['Normal'], dv.inputs[0]); dv.inputs[1].default_value = soleil_dir()
+        tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 9; nz.inputs['Detail'].default_value = 2
+        L.new(tc.outputs['Object'], nz.inputs['Vector'])
+        ad = _n(nt, 'ShaderNodeMath'); ad.operation = 'MULTIPLY_ADD'; ad.inputs[1].default_value = 0.35; ad.inputs[2].default_value = -0.17
+        L.new(nz.outputs['Fac'], ad.inputs[0])
+        sm = _n(nt, 'ShaderNodeMath'); sm.operation = 'ADD'; L.new(dv.outputs['Value'], sm.inputs[0]); L.new(ad.outputs[0], sm.inputs[1])
+        cr = _n(nt, 'ShaderNodeValToRGB'); E = cr.color_ramp.elements; cr.color_ramp.interpolation = 'EASE'
+        E[0].position, E[0].color = 0.0, (*A.srgb(tons[0]), 1); E[1].position, E[1].color = 0.95, (*A.srgb(tons[3]), 1)
+        e = E.new(0.35); e.color = (*A.srgb(tons[1]), 1); e = E.new(0.65); e.color = (*A.srgb(tons[2]), 1)
+        mr = _n(nt, 'ShaderNodeMapRange'); mr.inputs[1].default_value = -0.6; mr.inputs[2].default_value = 0.9
+        L.new(sm.outputs[0], mr.inputs[0]); L.new(mr.outputs[0], cr.inputs[0]); L.new(cr.outputs[0], bs.inputs['Base Color'])
+        if alpha:
+            sep = _n(nt, 'ShaderNodeSeparateXYZ'); L.new(tc.outputs['UV'], sep.inputs[0])
+            mx = _n(nt, 'ShaderNodeMath'); mx.operation = 'SUBTRACT'; mx.inputs[1].default_value = 0.5; L.new(sep.outputs[0], mx.inputs[0])
+            my = _n(nt, 'ShaderNodeMath'); my.operation = 'SUBTRACT'; my.inputs[1].default_value = 0.5; L.new(sep.outputs[1], my.inputs[0])
+            cmb = _n(nt, 'ShaderNodeCombineXYZ'); L.new(mx.outputs[0], cmb.inputs[0]); L.new(my.outputs[0], cmb.inputs[1])
+            ln = _n(nt, 'ShaderNodeVectorMath'); ln.operation = 'LENGTH'; L.new(cmb.outputs[0], ln.inputs[0])
+            n2 = _n(nt, 'ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 5; L.new(tc.outputs['UV'], n2.inputs['Vector'])
+            a2 = _n(nt, 'ShaderNodeMath'); a2.operation = 'MULTIPLY_ADD'; a2.inputs[1].default_value = 0.3; L.new(n2.outputs['Fac'], a2.inputs[0]); L.new(ln.outputs['Value'], a2.inputs[2])
+            lt = _n(nt, 'ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = 0.5; L.new(a2.outputs[0], lt.inputs[0])
+            L.new(lt.outputs[0], bs.inputs['Alpha'])
+            try: m.surface_render_method = 'DITHERED'
+            except Exception: m.blend_method = 'CLIP'
+        m['ne_base'] = tons[2]; m['ne_nuit'] = ''; m.diffuse_color = (*A.srgb(tons[2]), 1)
+        return m
+    TONS_ARBRE = ['356E58', '4E8A48', '79AE4E', 'B9D46A']     # ombre sarcelle, vert, vert clair, vert-jaune au soleil
+    TONS_BUIS = ['2E6450', '43803F', '62A046', '94C258']
+    def lobe(nom, r, x, y, z, tons, sz=1.0):
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
+        for v in bm.verts: v.co = Vector((v.co.x * r, v.co.y * r, v.co.z * r * sz))
+        o = K._obj(nom, bm, lobe_mat('%s' % tons[2], tons), smooth=True); o.location = (x, y, z); return o
+    def lisere(nom, centres, n, taille, tons):
+        """Un liseré de petites touches sur le pourtour des touffes, éclairées comme elles."""
+        bm = bmesh.new(); uvl = bm.loops.layers.uv.verify()
+        for i in range(n):
+            cx, cy, cz, r, sz = random.choice(centres)
+            u = random.uniform(-0.75, 1); a = random.uniform(0, 6.283); q = math.sqrt(max(0, 1 - u * u))
+            nrm = Vector((math.cos(a) * q, math.sin(a) * q, u)).normalized()
+            p = Vector((cx + nrm.x * r, cy + nrm.y * r, cz + nrm.z * r * sz)) + nrm * r * random.uniform(-0.02, 0.06)
+            tang = nrm.cross(Vector((0, 0, 1)))
+            if tang.length < 0.1: tang = Vector((1, 0, 0))
+            tang.normalize(); bit = nrm.cross(tang); rot = random.uniform(0, 6.283)
+            e1 = (tang * math.cos(rot) + bit * math.sin(rot)) * taille * random.uniform(0.7, 1.3); e2 = nrm.cross(e1).normalized() * e1.length * 0.75
+            vs = [bm.verts.new(p + e1 * sx + e2 * sy) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            f = bm.faces.new(vs); f.normal_update()
+            if f.normal.dot(nrm) < 0: f.normal_flip()
+            for lp, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): lp[uvl].uv = uv
+        o = K._obj(nom, bm, lobe_mat(tons[2], tons, alpha=True)); o['ne_sans_encre'] = True
     def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'):
         g = random.random() * 100
-        cyl(nom + '_t', 0.12, h * 0.62, x, y, 0.0, 'tronc', seg=12, r2=0.08)
-        for i in range(3):
-            a = i * 2.2 + g; bloc(nom + '_br%d' % i, 0.05, 0.05, r * 0.55, x + math.cos(a) * 0.1, y + math.sin(a) * 0.1, h * 0.55, 'tronc', rx=math.sin(a) * -0.6, ry=math.cos(a) * 0.6, bev=0.02)
-        C = [(x, y, h * 0.85, r * 0.85), (x + r * 0.4, y - r * 0.35, h * 0.72, r * 0.55), (x - r * 0.35, y + r * 0.2, h * 0.74, r * 0.55), (x, y, h * 1.12, r * 0.55)]
-        for i, (cx, cy, cz, rr) in enumerate(C): amas(nom + '_c%d' % i, rr * 0.92, cx, cy, cz, 'feuille', rugo=0.05, sub=3, graine=g + i)
-        touches(nom + '_t', C, 900, 0.11, ['feuilleS', 'feuille', 'feuille2', 'feuilleL'])
+        # le tronc, épais, qui se sépare en deux branches qui entrent dans le feuillage
+        cyl(nom + '_t', 0.15, h * 0.5, x, y, 0.0, 'tronc', seg=14, r2=0.11)
+        cyl(nom + '_col', 0.2, 0.08, x, y, 0.0, 'tronc', seg=14, r2=0.15)
+        for i, a in enumerate((g, g + 2.6)):
+            bloc(nom + '_br%d' % i, 0.08, 0.08, h * 0.32, x + math.cos(a) * 0.05, y + math.sin(a) * 0.05, h * 0.45, 'tronc', rx=math.sin(a) * -0.55, ry=math.cos(a) * 0.55, bev=0.03)
+        # le houppier : sept touffes rondes en nuage
+        hc = h * 0.86
+        C = [(x, y, hc + r * 0.35, r * 0.55, 0.92)]
+        for i in range(5):
+            a = g + i * 1.257
+            C.append((x + math.cos(a) * r * 0.52, y + math.sin(a) * r * 0.52, hc + random.uniform(-0.12, 0.12) * r, r * random.uniform(0.46, 0.56), 0.9))
+        C.append((x + r * 0.25, y - r * 0.3, hc - r * 0.42, r * 0.45, 0.85))
+        for i, (cx, cy, cz, rr, sz) in enumerate(C): lobe(nom + '_l%d' % i, rr, cx, cy, cz, TONS_ARBRE, sz)
+        lisere(nom + '_lis', C, 700, r * 0.07, TONS_ARBRE)
     def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
         g = random.random() * 100
-        C = [(x, y, r * 0.55, r * 0.9), (x + r * 0.4, y - r * 0.3, r * 0.45, r * 0.6)]
-        for i, (cx, cy, cz, rr) in enumerate(C): amas(nom + '_c%d' % i, rr * 0.9, cx, cy, cz, 'haie', sz=0.85, rugo=0.05, sub=3, graine=g + i)
-        touches(nom + '_t', C, 110, 0.055, ['feuilleS', 'feuille', 'feuille2'])
+        C = [(x, y, r * 0.62, r * 0.85, 0.85)]
+        lobe(nom + '_l', r * 0.85, x, y, r * 0.62, TONS_BUIS, 0.85)
+        lisere(nom + '_lis', C, 120, r * 0.12, TONS_BUIS)
         if fleurs:
             c = coul or random.choice(['fleur1', 'fleur2', 'fleur3'])
-            for i in range(4):
-                a = i * 1.6 + g; fleur(nom + '_fl%d' % i, x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.55, r * 0.95, c, 0.045)
+            for i in range(3):
+                a = i * 2.1 + g; fleur(nom + '_fl%d' % i, x + math.cos(a) * r * 0.5, y + math.sin(a) * r * 0.5, r * 1.15, c, 0.045)
+    def touffes_herbe(nom, zones, n, exclure=None):
+        """Quelques touffes de brins fins vert clair, comme dessinées d'un trait (pas un tapis de brins)."""
+        bm = bmesh.new()
+        for t in range(n):
+            x0, x1, y0, y1 = random.choice(zones); cx, cy = random.uniform(x0, x1), random.uniform(y0, y1)
+            if exclure and exclure(cx, cy): continue
+            for b2 in range(random.randint(4, 7)):
+                a = random.uniform(-0.6, 0.6) + 1.2; h = random.uniform(0.1, 0.2); w = 0.008
+                bx, by = cx + random.uniform(-0.04, 0.04), cy + random.uniform(-0.04, 0.04)
+                lean = random.uniform(-0.5, 0.5)
+                v1 = bm.verts.new((bx - w, by, 0)); v2 = bm.verts.new((bx + w, by, 0)); v3 = bm.verts.new((bx + lean * h * 0.5, by + lean * h * 0.3, h))
+                bm.faces.new((v1, v2, v3))
+        o = K._obj(nom, bm, M['herbe2']); o['ne_sans_encre'] = True
 
 def gazon(nom, zones, n=1600, exclure=None):
     if STYLE == 'illustre':   # quelques touches d'herbe courtes, et des fleurs
         for i in range(30):
             x0, x1, y0, y1 = random.choice(zones); cx, cy = random.uniform(x0, x1), random.uniform(y0, y1)
             if exclure and exclure(cx, cy): continue
-            fleur(nom + '_fl%d' % i, cx, cy, 0.045, random.choice(['fleur1', 'fleur3', 'fleur3', 'fleur2', 'fleur4']), 0.07)
-        n = 700
+            fleur(nom + '_fl%d' % i, cx, cy, 0.045, random.choice(['fleur3', 'fleur3', 'fleur3', 'fleur1', 'fleur2']), 0.075)
+        touffes_herbe(nom + '_touffes', zones, 70, exclure)
+        return
     if STYLE == 'doux':   # pas de brins : un gazon lisse, et quelques fleurs bien dessinées
         for i in range(40):
             x0, x1, y0, y1 = random.choice(zones); cx, cy = random.uniform(x0, x1), random.uniform(y0, y1)
@@ -425,6 +516,9 @@ K.debut('COL_DA_' + STYLE)
 S = 3 * T; H = S / 2
 bloc('Sol', S, S, 0.12, 0, 0, -0.12, 'herbe', bev=0.05)
 bloc('SolBord', S + 0.06, S + 0.06, 0.3, 0, 0, -0.42, 'terre', bev=0.05)
+if STYLE == 'illustre':
+    bloc('SolLevre', S + 0.1, S + 0.1, 0.07, 0, 0, -0.13, 'herbe', bev=0.035)
+    bloc('SolTerre2', S + 0.04, S + 0.04, 0.08, 0, 0, -0.33, M.get('terreF') or matiere('terreF', '8A5634'), bev=0.03)
 # l'herbe : des milliers de brins et des fleurs des champs, sauf sous les bâtiments et sur le chemin
 def occupe(x, y):
     return (-2.5 < x < 0.5 and -0.85 < y < 2.65) or (0.9 < x < 2.5 and 0.85 < y < 2.25) or (-0.25 < x < 2.8 and -2.7 < y < -1.95) or (-0.3 < x < 0.6 and -2.2 < y < 0.0)
@@ -525,6 +619,7 @@ if DOUX:
         sc.view_settings.look = os.environ.get('NE_LOOK') or ('AgX - Punchy' if vt == 'AgX' else 'None')
     except Exception: pass
     if vt == 'Standard': sun.data.energy = float(os.environ.get('NE_SOLEIL', 2.5)); bg.inputs[1].default_value = float(os.environ.get('NE_CIEL', 0.62))
+    if STYLE == 'illustre': bg.inputs[0].default_value = (0.5, 0.74, 0.92, 1)
 if STYLE == 'illustre':
     try:
         sc.use_nodes = True
