@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v177</div>
+      <div class="menu-foot">Prototype · v178</div>
     </div>
   </div>
 
@@ -9569,11 +9569,11 @@ const Services = {
     // le bourg a sa caserne et sa gendarmerie (posées une seule fois)
     if(!S.caserne){ S.caserne = 1; if(!this.a('caserne') && this.poser('caserne', 2, 6, 16)) fait = true; }
     if(!S.gendarmerie){ S.gendarmerie = 1; if(!this.a('commissariat') && this.poser('commissariat', 2, 4, 14)) fait = true; }
-    if(Mesures.votee('recyclage') && !S.recyclage){ if(this.poserCalme('centre_recyclage', 2, 'recyclage')){ S.recyclage = 1; fait = true; } }
-    if(Mesures.votee('compostage') && !S.compostage){ if(this.poserCalme('centre_compostage', 2, 'compostage')){ S.compostage = 1; fait = true; } }
-    if(Mesures.votee('enfouissement') && !S.enfouissement){ if(this.poserCalme('centre_enfouissement', 2, 'enfouissement')){ S.enfouissement = 1; fait = true; } }
-    if(Mesures.votee('incinerateur') && !S.incinerateur){ if(this.poserCalme('incinerateur', 2, 'incinerateur')){ S.incinerateur = 1; fait = true; } }
-    if(Mesures.votee('ressourcerie') && !S.ressourcerie){ S.ressourcerie = 1; if(!this.a('ressourcerie') && this.poser('ressourcerie', 1, 2, 12, this.chantier('ressourcerie'))) fait = true; }
+    if(Mesures.engagee('recyclage') && !S.recyclage){ if(this.poserCalme('centre_recyclage', 2, 'recyclage')){ S.recyclage = 1; fait = true; } }
+    if(Mesures.engagee('compostage') && !S.compostage){ if(this.poserCalme('centre_compostage', 2, 'compostage')){ S.compostage = 1; fait = true; } }
+    if(Mesures.engagee('enfouissement') && !S.enfouissement){ if(this.poserCalme('centre_enfouissement', 2, 'enfouissement')){ S.enfouissement = 1; fait = true; } }
+    if(Mesures.engagee('incinerateur') && !S.incinerateur){ if(this.poserCalme('incinerateur', 2, 'incinerateur')){ S.incinerateur = 1; fait = true; } }
+    if(Mesures.engagee('ressourcerie') && !S.ressourcerie){ S.ressourcerie = 1; if(!this.a('ressourcerie') && this.poser('ressourcerie', 1, 2, 12, this.chantier('ressourcerie'))) fait = true; }
     if((Mesures.prise('tri') || Mesures.prise('recyclage')) && !S.pav){
       S.pav = 1;
       [[2, 6], [6, 11], [10, 16]].forEach(([a, b]) => { if(this.poser('pav', 1, a, b)) fait = true; });
@@ -9581,31 +9581,31 @@ const Services = {
     // (v134) planter des arbres : dans les rues, sur la place, autour de l'école
     if(Mesures.prise('arbres') && !S.arbres){ S.arbres = 1; if(this.planter(50)) fait = true; }
     // (v169) les arbres, la zone protégée et sa forêt, l'étang
-    if(Mesures.votee('arbres_ville') && !S.arbres_ville){
+    if(Mesures.engagee('arbres_ville') && !S.arbres_ville){
       const n0 = (game.planted || []).length;
       if(this.planter(150, 30)){ S.arbres_ville = 1; Budget.etat().arbresPlantes = (Budget.etat().arbresPlantes || 0) + (game.planted.length - n0); fait = true; }
     }
-    if(Mesures.votee('zone_protegee') && !S.zone_protegee){
+    if(Mesures.engagee('zone_protegee') && !S.zone_protegee){
       const b = this.poser('zone_protegee', 2, 12, 30, this.chantier('zone_protegee'));
       if(b){ S.zone_protegee = 1; this.foret(b.u, b.v, 5, 70); fait = true; }
     }
-    if(Mesures.votee('etang') && !S.etang){ if(this.poser('etang_commune', 2, 4, 16, this.chantier('etang'))){ S.etang = 1; fait = true; } }
+    if(Mesures.engagee('etang') && !S.etang){ if(this.poser('etang_commune', 2, 4, 16, this.chantier('etang'))){ S.etang = 1; fait = true; } }
     // (v168) les équipements de loisirs
     Mesures.LISTE.filter(m => m.loisir).forEach(m => {
-      if(!Mesures.votee(m.id) || S[m.id]) return;
+      if(!Mesures.engagee(m.id) || S[m.id]) return;
       const t = m.id, ok = m.nuis ? this.poserCalme(t, m.fp, m.id) : this.poser(t, m.fp, 3, 14, this.chantier(m.id));
       if(ok){ S[m.id] = 1; fait = true; }
     });
     // (v167) les caméras, sur les lampadaires des endroits qui comptent
-    if(Mesures.votee('cameras') && !S.cameras){ if(Cameras.poser()){ S.cameras = 1; fait = true; } }
+    if(Mesures.engagee('cameras') && !S.cameras){ if(Cameras.poser()){ S.cameras = 1; fait = true; } }
     // (v162) les centrales électriques
-    if(Mesures.votee('eolienne') && !S.eolienne){ if(this.poserCalme('eolienne', 1, 'eolienne')){ S.eolienne = 1; fait = true; } }
-    if(Mesures.votee('geothermie') && !S.geothermie){ if(this.poserCalme('centrale_geothermie', 2, 'geothermie')){ S.geothermie = 1; fait = true; } }
-    if(Mesures.votee('nucleaire') && !S.nucleaire){ if(this.poserCalme('centrale_nucleaire', 3, 'nucleaire')){ S.nucleaire = 1; fait = true; } }
-    if(Mesures.votee('solaire') && !S.solaire){ if(this.poserCalme('solar', 3, 'solaire')){ S.solaire = 1; fait = true; } }
+    if(Mesures.engagee('eolienne') && !S.eolienne){ if(this.poserCalme('eolienne', 1, 'eolienne')){ S.eolienne = 1; fait = true; } }
+    if(Mesures.engagee('geothermie') && !S.geothermie){ if(this.poserCalme('centrale_geothermie', 2, 'geothermie')){ S.geothermie = 1; fait = true; } }
+    if(Mesures.engagee('nucleaire') && !S.nucleaire){ if(this.poserCalme('centrale_nucleaire', 3, 'nucleaire')){ S.nucleaire = 1; fait = true; } }
+    if(Mesures.engagee('solaire') && !S.solaire){ if(this.poserCalme('solar', 3, 'solaire')){ S.solaire = 1; fait = true; } }
     // (v134) la régie de l'eau : notre château d'eau et notre station d'épuration
-    if(Mesures.votee('epuration') && !S.epuration){ if(this.poserCalme('station_epuration', 2, 'epuration')){ S.epuration = 1; fait = true; } }
-    if(Mesures.votee('regie') && !S.regie){
+    if(Mesures.engagee('epuration') && !S.epuration){ if(this.poserCalme('station_epuration', 2, 'epuration')){ S.epuration = 1; fait = true; } }
+    if(Mesures.engagee('regie') && !S.regie){
       S.regie = 1;
       if(this.poser('chateau', 1, 7, 18, this.chantier('regie'))) fait = true;
       if(this.poser('station_epuration', 2, 11, 24, this.chantier('regie'))) fait = true;
@@ -10050,11 +10050,10 @@ const Mesures = {
     const m = this.de(id), r = Budget.etat().mesures[id];
     if(!m || !r || !this.prise(id) || (r.agrandi && this.quand() < r.agrandi.debut)) return;
     const cout = Math.round(m.cout * this.AGRANDIR);
-    if(!Budget.peutFinancer(cout)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(cout)); return; }
-    Budget.financer(cout);
+    if(!Budget.peutFinancer(cout + this.du())){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(cout + this.du())); return; }
     r.niveau = this.niveau(id);
-    r.agrandi = { n: r.niveau + 1, chantier: Jour.minuitApres(Date.now()), debut: Jour.minuitApres(Date.now()) + JOUR_MS };
-    UI.toast(`${m.ico} ${m.nom} : agrandissement voté. Chantier demain, deux fois plus grand après-demain.`);
+    r.agrandi = { n: r.niveau + 1, chantier: Jour.minuitApres(Date.now()), debut: Jour.minuitApres(Date.now()) + JOUR_MS, du: cout };
+    UI.toast(`${m.ico} ${m.nom} : agrandissement décidé. ${fmtMoneyShort(cout)} payés à minuit ; tu peux encore annuler aujourd'hui.`);
     if(typeof Son !== 'undefined') Son.joue('clic');
     SaveSystem.saveCurrent(); UI.refreshHud(); this.rendre();
   },
@@ -10062,13 +10061,23 @@ const Mesures = {
   REF: 0,
   quand(){ return this.REF || Date.now(); },
   votee(id){ return !!Budget.etat().mesures[id]; },
+  // (v178) votée et payée : le chantier peut être posé
+  engagee(id){ const r = Budget.etat().mesures[id]; return !!r && !r.du; },
+  // ce qui reste à payer cette nuit (constructions et agrandissements décidés aujourd'hui)
+  du(){ let t = 0; Object.values(Budget.etat().mesures).forEach(r => { t += (r.du || 0) + (r.agrandi && r.agrandi.du || 0); }); return t; },
   de(id){ return this.LISTE.find(m => m.id === id) || null; },
   prise(id){ const m = Budget.etat().mesures[id]; const q = this.quand(); return !!m && (!m.debut || q >= m.debut) && !(m.fin && q >= m.fin); },
   // (v146) annuler une norme : pas encore en vigueur, elle disparaît ; en vigueur, elle s'arrête demain (retoucher : on la garde)
   annuler(id){
     const m = this.de(id), g = Budget.etat(), r = g.mesures[id];
-    if(!m || m.bat || !r) return;
-    if(!this.prise(id)){ delete g.mesures[id]; UI.toast(`${m.ico} ${m.nom} : annulée.`); }
+    if(!m || !r) return;
+    if(m.bat){
+      // (v178) pas encore payée : on l'annule, sans rien payer
+      if(r.agrandi && r.agrandi.du){ delete r.agrandi; UI.toast(`${m.ico} ${m.nom} : agrandissement annulé, rien n'est payé.`); }
+      else if(r.du){ delete g.mesures[id]; UI.toast(`${m.ico} ${m.nom} : annulé, rien n'est payé.`); }
+      else return;
+    }
+    else if(!this.prise(id)){ delete g.mesures[id]; UI.toast(`${m.ico} ${m.nom} : annulée.`); }
     else if(r.fin){ delete r.fin; UI.toast(`${m.ico} ${m.nom} : on la garde.`); }
     else { r.fin = Jour.minuitApres(Date.now()); UI.toast(`${m.ico} ${m.nom} : elle s'arrête demain.`); }
     if(typeof Services !== 'undefined') Services.maj();
@@ -10096,20 +10105,20 @@ const Mesures = {
     const g = Budget.etat(), M1 = Jour.minuitApres(Date.now());
     let fin = null;
     if(m.bat){
-      if(!Budget.peutFinancer(m.cout)){
+      // (v178) rien n'est payé tout de suite : le prix part de la caisse à minuit, et d'ici là on peut annuler
+      if(!Budget.peutFinancer(m.cout + this.du())){
         if(typeof Son !== 'undefined') Son.joue('refus');
-        UI.toast(Budget.pourquoiPas(m.cout));
+        UI.toast(Budget.pourquoiPas(m.cout + this.du()));
         return;
       }
-      fin = Budget.financer(m.cout);
-      g.mesures[id] = { t: Date.now(), chantier: M1, debut: M1 + JOUR_MS };
+      g.mesures[id] = { t: Date.now(), chantier: M1, debut: M1 + JOUR_MS, du: m.cout };
     } else {
       g.mesures[id] = { t: Date.now(), debut: M1 };
     }
     if(typeof Services !== 'undefined') Services.maj();
-    if(typeof Son !== 'undefined') Son.joue(m.bat ? 'pieces' : 'pose');
+    if(typeof Son !== 'undefined') Son.joue('pose');
     UI.toast(m.bat
-      ? `${m.ico} ${m.nom} : c'est lancé ! ${fin && fin.rouge ? `La caisse est à −${fmtMoneyShort(fin.rouge)}. ` : ''}Chantier demain, en service après-demain.`
+      ? `${m.ico} ${m.nom} : c'est décidé. ${fmtMoneyShort(m.cout)} seront payés à minuit, chantier demain, en service après-demain. Tu peux encore annuler aujourd'hui.`
       : `${m.ico} ${m.nom} : c'est décidé. La mesure s'applique dès demain.`);
     SaveSystem.saveCurrent();
     UI.refreshHud();
@@ -10143,6 +10152,17 @@ const Mesures = {
   // la nuit : ce qui entre en vigueur, et le nouveau taux de taxe
   nuit(M){
     const g = Budget.etat(), out = [];
+    Object.entries(g.mesures).forEach(([id, r]) => {
+      const m = this.de(id); if(!m) return;
+      if(r.du){
+        if(Budget.peutFinancer(r.du)){ Budget.financer(r.du); out.push([m.ico + ' ' + m.nom, `${fmtMoneyShort(r.du)} payés · chantier aujourd'hui`]); delete r.du; }
+        else { delete g.mesures[id]; out.push([m.ico + ' ' + m.nom, 'abandonné : la caisse ne suffit plus']); }
+      }
+      if(r.agrandi && r.agrandi.du){
+        if(Budget.peutFinancer(r.agrandi.du)){ Budget.financer(r.agrandi.du); out.push([m.ico + ' ' + m.nom, `agrandissement : ${fmtMoneyShort(r.agrandi.du)} payés`]); delete r.agrandi.du; }
+        else { delete r.agrandi; out.push([m.ico + ' ' + m.nom, 'agrandissement abandonné : la caisse ne suffit plus']); }
+      }
+    });
     Object.entries(g.mesures).forEach(([id, r]) => {
       if(r.fin && r.fin <= M + 60000){
         const m = this.de(id); delete g.mesures[id];
@@ -10469,13 +10489,15 @@ const Mesures = {
     const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
     const bout = pris && !m.bat ? (r.fin ? `<div class="attente tap stop" data-annuler="${m.id}">S'arrête demain<small>toucher pour la garder</small></div>`
                                          : `<div class="ok tap" data-annuler="${m.id}">✓ En vigueur<small>toucher pour l'arrêter</small></div>`)
+      : pris && r.agrandi && r.agrandi.du ? `<div class="attente tap" data-annuler="${m.id}">Agrandissement décidé · ${eur(r.agrandi.du)} payés à minuit<small>toucher pour annuler (jusqu'à minuit)</small></div>`
       : pris && (m.cap || m.capM3 || m.capKWh) ? (r.agrandi && this.quand() < r.agrandi.debut
           ? `<div class="attente">Agrandissement : ${Date.now() >= r.agrandi.chantier ? 'en chantier, deux fois plus grand demain' : 'chantier demain, deux fois plus grand après-demain'}</div>`
-          : `<div class="ok" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">✓ En service${this.niveau(m.id) ? ` · taille ×${Math.pow(2, this.niveau(m.id))}` : ''}<span class="go${Budget.peutFinancer(Math.round(m.cout * this.AGRANDIR)) ? '' : ' off'}" data-agrandir="${m.id}" style="margin:0 0 0 auto;padding:6px 12px">Agrandir ×2 · ${eur(Math.round(m.cout * this.AGRANDIR))}</span></div>`)
+          : `<div class="ok" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">✓ En service${this.niveau(m.id) ? ` · taille ×${Math.pow(2, this.niveau(m.id))}` : ''}<span class="go${Budget.peutFinancer(Math.round(m.cout * this.AGRANDIR) + this.du()) ? '' : ' off'}" data-agrandir="${m.id}" style="margin:0 0 0 auto;padding:6px 12px">Agrandir ×2 · ${eur(Math.round(m.cout * this.AGRANDIR))}</span></div>`)
       : pris ? `<div class="ok">✓ En service</div>`
+      : attente && m.bat && r.du ? `<div class="attente tap" data-annuler="${m.id}">Décidé · ${eur(r.du)} payés à minuit, chantier demain<small>toucher pour annuler (jusqu'à minuit)</small></div>`
       : attente && !m.bat ? `<div class="attente tap" data-annuler="${m.id}">${attente}<small>toucher pour annuler</small></div>`
       : attente ? `<div class="attente">${attente}</div>`
-      : m.bat ? `<div class="go${Budget.peutFinancer(m.cout) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(caisse à −${fmtMoneyShort(game.money - m.cout < 0 ? m.cout - game.money : 0)})</small>` : ''}</div>`
+      : m.bat ? `<div class="go${Budget.peutFinancer(m.cout + this.du()) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(caisse à −${fmtMoneyShort(game.money - m.cout < 0 ? m.cout - game.money : 0)})</small>` : ''}</div>`
       : `<div class="go" data-prendre="${m.id}">Appliquer dès demain</div>`;
     return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e">${effet.join(' · ')}</div>${bout}</div>`;
   },
