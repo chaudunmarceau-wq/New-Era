@@ -24,6 +24,8 @@ def scene():
         try: setattr(sc.eevee, k, v)
         except Exception: pass
     sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'
+    try: sc.eevee.taa_render_samples = 24
+    except Exception: pass
     return cam, sun
 
 # ------------------------------------------------------------------ le filtre pictural
