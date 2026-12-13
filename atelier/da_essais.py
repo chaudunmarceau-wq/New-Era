@@ -437,15 +437,19 @@ if STYLE == 'illustre':
     def houppier(nom, C, tons, n_touches, taille, ampl=0.1):
         """Les touffes fondues en un seul volume (métaboules), cabossé par un bruit, puis couvert de touches en
         amande orientées comme des coups de pinceau : on ne voit plus des boules mais une masse de feuillage."""
-        mb = bpy.data.metaballs.new(nom + '_mb'); mb.resolution = 0.06; mb.render_resolution = 0.06; mb.threshold = 0.6
+        rmin = min(c[3] for c in C); res_ = max(0.015, min(0.06, rmin * 0.18))
+        mb = bpy.data.metaballs.new(nom + '_mb'); mb.resolution = res_; mb.render_resolution = res_; mb.threshold = 0.6
         ob = bpy.data.objects.new(nom + '_mb', mb); bpy.context.scene.collection.objects.link(ob)
         for cx, cy, cz, rr, sz in C:
-            el = mb.elements.new(); el.co = (cx, cy, cz); el.radius = rr * 1.25; el.type = 'ELLIPSOID'
-            el.size_x = el.size_y = rr * 0.6; el.size_z = rr * 0.6 * sz
+            el = mb.elements.new(); el.co = (cx, cy, cz); el.radius = rr * 1.35; el.type = 'BALL'; el.stiffness = 2.0
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
         bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
         bm = bmesh.new(); bm.from_mesh(me); bpy.data.meshes.remove(me)
+        if not bm.faces:   # trop petit pour les métaboules : des boules fondues à la main
+            for cx, cy, cz, rr, sz in C:
+                rr_ = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=rr)
+                for v in rr_['verts']: v.co = Vector((v.co.x + cx, v.co.y + cy, v.co.z * sz + cz))
         g0 = Vector((random.random() * 50, random.random() * 50, random.random() * 50))
         bm.normal_update()
         for v in bm.verts:
