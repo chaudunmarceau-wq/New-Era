@@ -21,3 +21,26 @@ def lancer(scripts, quoi=''):
             if isinstance(ns.get(k), dict): res.update(ns[k])
     ne_illustre.desactiver()
     return {'t': round(time.time() - t, 1), 'cles': sorted(k for k in res if not k.endswith('_n'))}
+
+# --- en tâche de fond (le client n'attend pas) : une étape par minuterie, l'état dans illustre/etat.json
+import json
+ETAT = os.path.join(D, 'illustre', 'etat.json')
+def _etat(**kw):
+    os.makedirs(os.path.dirname(ETAT), exist_ok=True)
+    try: e = json.load(open(ETAT))
+    except Exception: e = {}
+    e.update(kw); json.dump(e, open(ETAT, 'w'))
+def fond(etapes):
+    """etapes : liste de fonctions sans argument (chacune rend un lot) ; exécutées l'une après l'autre."""
+    file = list(etapes); _etat(debut=time.time(), fait=0, total=len(file), fini=False, erreur='')
+    def tic():
+        if not file:
+            _etat(fini=True, fin=time.time()); return None
+        f = file.pop(0)
+        try: r = f(); _etat(fait=json.load(open(ETAT))['fait'] + 1, dernier=str(r)[:400])
+        except Exception as ex:
+            import traceback; _etat(erreur=traceback.format_exc()[-1500:], fini=True); return None
+        return 0.2
+    bpy.app.timers.register(tic, first_interval=0.5)
+def fond_scripts(scripts, quoi=''):
+    fond([(lambda s=s: lancer([s], quoi)) for s in scripts])
