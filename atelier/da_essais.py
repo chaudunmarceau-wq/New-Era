@@ -589,6 +589,10 @@ fenetre('H_F3', HX + 0.35, HY - 0.66, 1.08, 0.3, 0.38, '-y', volets=True)
 fenetre('H_F4', HX + 0.71, HY, 0.45, 0.28, 0.36, '+x', volets=True); fenetre('H_F5', HX + 0.76, HY, 1.12, 0.28, 0.36, '+x', volets=True, jardiniere=True)
 cyl('H_Lanterne', 0.05, 0.12, HX + 0.65, HY - 0.68, 0.7, 'or_', seg=8)
 # --- la carte autour : arbres, haie, clôture, fleurs, un banc, un lampadaire, une fontaine
+POS_ARBRES = []
+if os.environ.get('NE_SANS_ARBRES'):
+    _arbre_vrai = arbre
+    def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'): POS_ARBRES.append((nom, x, y, h, r, sorte))
 arbre('A1', -2.85, -2.65, 2.4 if STYLE == 'illustre' else 2.0, 0.85 if STYLE == 'illustre' else 0.78); arbre('A2', 2.9, 2.95, 2.2 if STYLE == 'illustre' else 1.8, 0.78 if STYLE == 'illustre' else 0.68); arbre('A3', -2.95, 2.95, 2.3, 0.62, sorte='sapin')
 arbre('A4', -3.05, 0.35, 1.5, 0.5)
 for i in range(7): buisson('Haie%d' % i, 0.25 + i * 0.36, 2.95, 0.2, fleurs=(i % 3 == 0), coul='fleur3')
@@ -670,7 +674,12 @@ if STYLE == 'illustre':
         tree.links.new(sa.outputs[0], out.inputs[0])
     except Exception as e:
         print('compositeur :', e)
-meta = A.rendre('da_' + STYLE, K.objets(), k=5, dossier=OUTD)
+meta = A.rendre('da_' + STYLE + ('_sans' if POS_ARBRES else ''), K.objets(), k=5, dossier=OUTD)
+# où tombent les pieds des arbres sur l'image (pour y poser ensuite les arbres du jeu)
+if POS_ARBRES:
+    R_, U_ = A._basis(bpy.context.scene.camera)
+    PIEDS = [(n, round(meta[2] + Vector((x, y, 0)).dot(R_) * A.PX_UNIT * meta[4], 1), round(meta[3] - Vector((x, y, 0)).dot(U_) * A.PX_UNIT * meta[4], 1), h, r, so) for n, x, y, h, r, so in POS_ARBRES]
+    import json as _j; _j.dump({'pieds': PIEDS, 'meta': meta[:5]}, open(os.path.join(OUTD, 'pieds.json'), 'w'))
 if STYLE == 'illustre':
     try:
         sc.compositing_node_group = None
