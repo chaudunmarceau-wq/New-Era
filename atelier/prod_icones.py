@@ -42,7 +42,6 @@ def eclair():
 def nuage():
     for i, (x, z, r) in enumerate(((-0.6, -0.2, 0.55), (0.1, 0.2, 0.75), (0.75, -0.15, 0.55), (0.05, -0.35, 0.6))):
         I.boule('N%d' % i, r, x, 0, z, m('nuage', 'E4E8EE', 0.7), sy=0.7, sub=3)
-    I.bloc('Fum', 0.08, 0.08, 0.8, -0.5, 0, -1.4, m('gris', '9AA0A8'), bev=0.03)
 
 def arbre():
     I.arbre('Arbre', 0, 0, h=2.6, r=0.95)
@@ -91,6 +90,7 @@ def etapes():
         I.scene()
         sun = bpy.data.objects['LGT_Soleil']; sun.rotation_mode = 'QUATERNION'
         sun.rotation_quaternion = (-Vector((-0.5, -0.75, 0.6)).normalized()).to_track_quat('-Z', 'Y')
+        bg = bpy.context.scene.world.node_tree.nodes.get('Background'); bg.inputs[1].default_value = 0.42; sun.data.energy = 2.9
         out = {}
         for cle, f in ICONES:
             random.seed(4); K.debut('COL_icone_' + cle); f(); bpy.context.view_layer.update()

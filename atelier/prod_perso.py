@@ -29,7 +29,7 @@ def tore(nom, x, y, R, r, mat, dy=-0.0):
     return o
 
 def corps(qui):
-    peau, veste, vesteF, pant = m('peau', 'F4CBA8'), m('veste', '3A5584'), m('vesteF', '2F4770'), m('pant', '2D3D5C')
+    peau, veste, vesteF, pant = m('peau', 'FCD3B0'), m('veste', '3A5584'), m('vesteF', '2F4770'), m('pant', '2D3D5C')
     blanc, rouge, bleu, chaus = m('blanc', 'FBF7EE', False), m('rouge', 'D9443A'), m('bleu', '2A4FA0'), m('chaus', '5A3A28')
     # jambes et chaussures
     for i, x in enumerate((62.2, 77.8)):
@@ -63,8 +63,8 @@ def corps(qui):
         sph('Oeil%d' % i, x, 75, 5.6, m('oeil', '2E2226', False, 0.2), sx=0.92, sy=0.5, sz=1.22, dy=-3.25)
         sph('Reflet%d' % i, x + 2, 72, 1.9, blanc, dy=-3.5, sub=2)
         sph('Joue%d' % i, x - 9 if i == 0 else x + 9, 87, 6.5, m('joue', 'F29A8E'), sx=1.1, sy=0.35, sz=0.62, dy=-3.0)
-    sph('Bouche', 70, 90, 5.2, m('bouche', '8A3A30'), sx=1.2, sy=0.35, sz=0.55, dy=-3.35)
-    sph('Langue', 70, 92, 3.0, m('langue', 'E7837A'), sx=1.1, sy=0.3, sz=0.5, dy=-3.45)
+    sph('Bouche', 70, 90, 5.4, m('bouche', '8A3A30'), sx=1.6, sy=0.35, sz=0.42, dy=-3.3)
+    sph('Langue', 70, 91.5, 3.2, m('langue', 'E7837A'), sx=1.5, sy=0.3, sz=0.4, dy=-3.42)
     sph('Nez', 70, 83, 2.6, peau, sy=0.8, dy=-3.6)
     for i, x in enumerate((55, 85)): membre('Sourcil%d' % i, x - 5, 63 + (1 if i else 0), x + 5, 62 - (0 if i else 1), 1.4, m('sourcil', '5A4A44' if qui == 'adjoint' else '5A3A24'), dy=-3.3)
     if qui == 'adjoint':   # cheveux poivre et sel, lunettes rondes
@@ -81,7 +81,7 @@ def corps(qui):
         sph('Oreille0', 32, 80, 6, peau, sy=0.6); sph('Oreille1', 108, 80, 6, peau, sy=0.6)
 
 def bras():
-    veste, peau = m('veste', '3A5584'), m('peau', 'F4CBA8')
+    veste, peau = m('veste', '3A5584'), m('peau', 'FCD3B0')
     membre('BrasD', 90, 120, 106, 95, 6.2, veste, dy=-0.2)
     sph('MainD', 109, 86, 8.6, peau, dy=-0.4)
 
@@ -142,6 +142,7 @@ def etapes():
         I.scene()
         sun = bpy.data.objects['LGT_Soleil']; sun.rotation_mode = 'QUATERNION'
         sun.rotation_quaternion = (-Vector((-0.5, -0.75, 0.6)).normalized()).to_track_quat('-Z', 'Y')
+        bg = bpy.context.scene.world.node_tree.nodes.get('Background'); bg.inputs[1].default_value = 0.42; sun.data.energy = 2.9
         out = {}
         for qui in ('adjoint', 'chef'):
             K.debut('COL_perso_' + qui); corps(qui); bpy.context.view_layer.update()
