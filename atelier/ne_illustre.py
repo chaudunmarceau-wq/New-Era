@@ -227,13 +227,13 @@ TONS_ARBRE = ['3E7A5C', '5C9A48', '8CC052', 'C8DE74']
 TONS_BUIS = ['336E52', '4C8C42', '72AE4A', 'A6CC5E']
 TONS_HAIE = ['2E6450', '43803F', '62A046', '94C258']
 
-def houppier(nom, C, tons, n_touches, taille, ampl=0.1):
+def houppier(nom, C, tons, n_touches, taille, ampl=0.1, fusion=1.35):
     """C : liste de touffes (x, y, z, rayon, aplatissement). Fondues en une masse cabossée, couverte de touches."""
     rmin = min(c[3] for c in C); res_ = max(0.012, min(0.06, rmin * 0.18))
     mb = bpy.data.metaballs.new(nom + '_mb'); mb.resolution = res_; mb.render_resolution = res_; mb.threshold = 0.6
     ob = bpy.data.objects.new(nom + '_mb', mb); bpy.context.scene.collection.objects.link(ob)
     for cx, cy, cz, rr, sz in C:
-        el = mb.elements.new(); el.co = (cx, cy, cz); el.radius = rr * 1.35; el.type = 'BALL'; el.stiffness = 2.0
+        el = mb.elements.new(); el.co = (cx, cy, cz); el.radius = rr * fusion; el.type = 'BALL'; el.stiffness = 2.0
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
     bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)

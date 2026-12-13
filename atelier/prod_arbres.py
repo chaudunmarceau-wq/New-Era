@@ -23,11 +23,11 @@ def mat_masque(canal, alpha=False, nom=None):
     sm = _n(nt, 'ShaderNodeMath'); sm.operation = 'ADD'; L.new(dv.outputs['Value'], sm.inputs[0]); L.new(ad.outputs[0], sm.inputs[1])
     # un peu d'occlusion : le cœur et le dessous plus sombres
     ao = _n(nt, 'ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.6
-    am = _n(nt, 'ShaderNodeMath'); am.operation = 'MULTIPLY_ADD'; am.inputs[1].default_value = 0.35; am.inputs[2].default_value = -0.35
+    am = _n(nt, 'ShaderNodeMath'); am.operation = 'MULTIPLY_ADD'; am.inputs[1].default_value = 0.55; am.inputs[2].default_value = -0.5
     L.new(ao.outputs['AO'], am.inputs[0])
     sm2 = _n(nt, 'ShaderNodeMath'); sm2.operation = 'ADD'; L.new(sm.outputs[0], sm2.inputs[0]); L.new(am.outputs[0], sm2.inputs[1])
-    mr = _n(nt, 'ShaderNodeMapRange'); mr.inputs[1].default_value = -0.85; mr.inputs[2].default_value = 0.75
-    mr.inputs[3].default_value = 0.26; mr.inputs[4].default_value = 1.0; mr.clamp = True
+    mr = _n(nt, 'ShaderNodeMapRange'); mr.inputs[1].default_value = -0.8; mr.inputs[2].default_value = 0.95
+    mr.inputs[3].default_value = 0.18; mr.inputs[4].default_value = 1.0; mr.clamp = True
     L.new(sm2.outputs[0], mr.inputs[0])
     cb = _n(nt, 'ShaderNodeCombineColor')
     L.new(mr.outputs[0], cb.inputs[canal])
@@ -91,6 +91,7 @@ def branche(nom, p0, p1, r0, r1, m):
     return K._obj(nom, bm, m, smooth=True)
 
 def ramure(nom, p, d, L, r, prof, m, fins, etal=0.55, nmin=2):
+    if r < 0.006: r = 0.006
     """Branches récursives ; fins reçoit les bouts (pour y accrocher le feuillage ou des brindilles)."""
     p1 = p + d * L
     branche(nom, p, p1, r, r * 0.72, m)
@@ -102,7 +103,7 @@ def ramure(nom, p, d, L, r, prof, m, fins, etal=0.55, nmin=2):
         perp = d.cross(Vector((math.cos(a), math.sin(a), 0.3))).normalized()
         d2 = (d * random.uniform(0.6, 0.9) + perp * etal * random.uniform(0.7, 1.3)).normalized()
         if d2.z < 0.05: d2.z = 0.05; d2.normalize()
-        ramure('%s%d' % (nom, i), p1, d2, L * random.uniform(0.6, 0.78), r * 0.68, prof - 1, m, fins, etal, nmin)
+        ramure('%s%d' % (nom, i), p1, d2, L * random.uniform(0.66, 0.82), r * 0.66, prof - 1, m, fins, etal, nmin)
 
 # ------------------------------------------------------------------ les silhouettes
 # (hauteur du tronc nu, liste de touffes relative : (x, y, z, r, sz) en unités de r), r, h
@@ -154,13 +155,13 @@ def arbre(forme, v, nu=False):
     C = touffes(forme, r, h, g)
     # le tronc et les branches maîtresses, jusque dans le feuillage
     if forme != 'bush':
-        rt = 0.11 * r if forme not in ('column',) else 0.1
+        rt = 0.075 * r if forme not in ('column',) else 0.07
         hb = h * (0.35 if forme != 'umbrella' else 0.7)
         branche('Tronc', Vector((0, 0, 0)), Vector((0, 0, hb)), rt * 1.35, rt, bois)
         I.cyl('Collet', rt * 1.7, 0.12, 0, 0, 0, bois, seg=12, r2=rt * 1.2)
         fins = []
         if nu:
-            ramure('Br', Vector((0, 0, hb)), Vector((0, 0, 1)), h * 0.28, rt, 3 if forme not in ('column', 'narrow') else 2, bois, fins,
+            ramure('Br', Vector((0, 0, hb)), Vector((0, 0, 1)), h * 0.3, rt, 4 if forme not in ('column', 'narrow') else 3, bois, fins, nmin=2,
                    etal={'wide': 0.9, 'dome': 0.8, 'umbrella': 1.1, 'vase': 0.75, 'weep': 0.85, 'column': 0.25, 'narrow': 0.35}.get(forme, 0.6))
             if forme == 'weep':
                 for i, p in enumerate(fins[:40]):
@@ -176,7 +177,7 @@ def arbre(forme, v, nu=False):
             ramure('Bb%d' % i, Vector((0, 0, 0.02)), Vector((math.cos(a) * 0.5, math.sin(a) * 0.5, 0.85)).normalized(), r * 0.45, 0.04, 2, bois, fins, etal=0.7)
         return
     n_t = int(3600 * (r / 1.25) ** 2 * (len(C) / 11) ** 0.5) + 200
-    o, o2 = I.houppier('H', C, ['000000'] * 4, n_t, r * 0.075, ampl=r * 0.12)
+    o, o2 = I.houppier('H', C, ['000000'] * 4, n_t, r * 0.08, ampl=r * 0.17, fusion=1.18)
     o.data.materials[0] = feuille; o2.data.materials[0] = feuilleA
     if forme == 'weep':   # les rideaux de feuilles qui tombent
         bm = bmesh.new(); uvl = bm.loops.layers.uv.verify()
