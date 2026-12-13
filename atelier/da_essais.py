@@ -645,7 +645,28 @@ if STYLE == 'illustre':
         try: sa.mode = 'REPLACE_ALPHA'
         except Exception: pass
         out = tree.nodes.new('NodeGroupOutput')
-        tree.links.new(rl.outputs['Image'], kw.inputs[0]); tree.links.new(kw.outputs[0], sa.inputs[0]); tree.links.new(rl.outputs['Alpha'], sa.inputs[1])
+        # après le pinceau : un peu de netteté (le grain revient) et de la saturation (moins pastel)
+        last = kw.outputs[0]
+        try:
+            fl = tree.nodes.new('CompositorNodeFilter')
+            try: fl.filter_type = 'SHARPEN'
+            except Exception: pass
+            try: fl.inputs['Fac'].default_value = float(os.environ.get('NE_NET', 0.35))
+            except Exception:
+                try: fl.inputs[0].default_value = float(os.environ.get('NE_NET', 0.35))
+                except Exception: pass
+            img_in = [i for i in fl.inputs if i.type == 'RGBA'][0]
+            tree.links.new(last, img_in); last = fl.outputs[0]
+        except Exception as e: print('net :', e)
+        try:
+            hsn = tree.nodes.new('CompositorNodeHueSat')
+            for nm, v in (('Saturation', float(os.environ.get('NE_SAT', 1.25))), ('Value', 1.0), ('Hue', 0.5)):
+                try: hsn.inputs[nm].default_value = v
+                except Exception: pass
+            img_in = [i for i in hsn.inputs if i.type == 'RGBA'][0]
+            tree.links.new(last, img_in); last = hsn.outputs[0]
+        except Exception as e: print('sat :', e)
+        tree.links.new(rl.outputs['Image'], kw.inputs[0]); tree.links.new(last, sa.inputs[0]); tree.links.new(rl.outputs['Alpha'], sa.inputs[1])
         tree.links.new(sa.outputs[0], out.inputs[0])
     except Exception as e:
         print('compositeur :', e)
