@@ -343,7 +343,7 @@ def touches(nom, centres, n, taille, tons):
         tang = nrm.cross(Vector((0, 0, 1)))
         if tang.length < 0.1: tang = Vector((1, 0, 0))
         tang.normalize(); bit = nrm.cross(tang); rot = random.uniform(0, 6.283)
-        e1 = (tang * math.cos(rot) + bit * math.sin(rot)) * taille * random.uniform(0.7, 1.2); e2 = nrm.cross(e1)
+        e1 = (tang * math.cos(rot) + bit * math.sin(rot)) * taille * random.uniform(0.8, 1.3); e2 = nrm.cross(e1) * 0.6
         bm = paquets[t]; uvl = bm.loops.layers.uv.verify()
         vs = [bm.verts.new(p + e1 * sx + e2 * sy) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         f = bm.faces.new(vs)
@@ -360,7 +360,7 @@ if STYLE == 'illustre':
             a = i * 2.2 + g; bloc(nom + '_br%d' % i, 0.05, 0.05, r * 0.55, x + math.cos(a) * 0.1, y + math.sin(a) * 0.1, h * 0.55, 'tronc', rx=math.sin(a) * -0.6, ry=math.cos(a) * 0.6, bev=0.02)
         C = [(x, y, h * 0.85, r * 0.85), (x + r * 0.4, y - r * 0.35, h * 0.72, r * 0.55), (x - r * 0.35, y + r * 0.2, h * 0.74, r * 0.55), (x, y, h * 1.12, r * 0.55)]
         for i, (cx, cy, cz, rr) in enumerate(C): amas(nom + '_c%d' % i, rr * 0.92, cx, cy, cz, 'feuille', rugo=0.05, sub=3, graine=g + i)
-        touches(nom + '_t', C, 520, 0.085, ['feuilleS', 'feuille', 'feuille2', 'feuilleL'])
+        touches(nom + '_t', C, 900, 0.11, ['feuilleS', 'feuille', 'feuille2', 'feuilleL'])
     def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
         g = random.random() * 100
         C = [(x, y, r * 0.55, r * 0.9), (x + r * 0.4, y - r * 0.3, r * 0.45, r * 0.6)]
@@ -528,10 +528,11 @@ if DOUX:
 if STYLE == 'illustre':
     try:
         sc.use_nodes = True
-        tree = sc.compositing_node_group if hasattr(sc, 'compositing_node_group') and sc.compositing_node_group else sc.node_tree
-        if tree is None:
-            tree = bpy.data.node_groups.new('NE_Compo', 'CompositorNodeTree'); sc.compositing_node_group = tree
-        tree.nodes.clear()
+        tree = bpy.data.node_groups.get('NE_Compo')
+        if tree: bpy.data.node_groups.remove(tree)
+        tree = bpy.data.node_groups.new('NE_Compo', 'CompositorNodeTree')
+        tree.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+        sc.compositing_node_group = tree
         rl = tree.nodes.new('CompositorNodeRLayers'); kw = tree.nodes.new('CompositorNodeKuwahara')
         try: kw.variation = 'ANISOTROPIC'
         except Exception: pass
@@ -543,9 +544,7 @@ if STYLE == 'illustre':
         sa = tree.nodes.new('CompositorNodeSetAlpha'); 
         try: sa.mode = 'REPLACE_ALPHA'
         except Exception: pass
-        try: out = tree.nodes.new('CompositorNodeComposite')
-        except Exception:
-            out = tree.nodes.new('NodeGroupOutput'); tree.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+        out = tree.nodes.new('NodeGroupOutput')
         tree.links.new(rl.outputs['Image'], kw.inputs[0]); tree.links.new(kw.outputs[0], sa.inputs[0]); tree.links.new(rl.outputs['Alpha'], sa.inputs[1])
         tree.links.new(sa.outputs[0], out.inputs[0])
     except Exception as e:
@@ -553,9 +552,7 @@ if STYLE == 'illustre':
 meta = A.rendre('da_' + STYLE, K.objets(), k=5, dossier=OUTD)
 if STYLE == 'illustre':
     try:
-        t2 = sc.compositing_node_group if hasattr(sc, 'compositing_node_group') else sc.node_tree
-        if t2: t2.nodes.clear()
-        sc.use_nodes = False
+        sc.compositing_node_group = None
     except Exception: pass
 bpy.ops.wm.save_mainfile()
 result_meta = meta
