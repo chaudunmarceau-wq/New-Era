@@ -7,7 +7,7 @@ OUTD = os.path.join(os.path.dirname(A.OUT), 'illustre') if hasattr(A, 'OUT') els
 QUOI = os.environ.get('NE_QUOI', 'tout')    # 'tout' ou 'p0' (essai)
 
 PALS = [
-    dict(mur='EEE6D6', mur2='E4D8C2', volet='4F8FBF', volet_f='3E76A2', toit='DE7A4E', toit2='C6643C', porte='3F7A56', porte_f='336548'),
+    dict(mur='F2E8D4', mur2='E8DAC0', volet='4F8FBF', volet_f='3E76A2', toit='DE7A4E', toit2='C6643C', porte='3F7A56', porte_f='336548'),
     dict(mur='F1D8C4', mur2='E8C9B0', volet='5E9A5A', volet_f='4B8048', toit='5A6A8C', toit2='48577A', porte='8A5634', porte_f='744528'),
     dict(mur='F3EBDA', mur2='E8DCC4', volet='C24A3E', volet_f='A33C32', toit='B56A3E', toit2='9A5632', porte='C24A3E', porte_f='A33C32'),
 ]
@@ -30,7 +30,7 @@ def maison(P, solaire=False):
     for sx in (1, -1):
         for sy in (1, -1): I.bloc('Chaine%d%d' % (sx, sy), 0.12, 0.12, 1.05, sx * 0.71, sy * 0.89, 0.18, P['pierre'], bev=0.02)
     # le toit à deux pans (faîtage selon y), tuile par tuile ; pignons à ±y
-    I.toit('Toit', 0, 0, 1.23, 1.46, 1.82, 0.76, P['toit'], P['toit2'], P['mur2'], faite='Y', debord=0.13, rangs=6, tuile=0.2)
+    I.toit('Toit', 0, 0, 1.23, 1.46, 1.82, 0.76, P['toit'], P['toit2'], P['mur2'], faite='Y', debord=0.13, rangs=7, tuile=0.2)
     # la cheminée (sur le pan arrière)
     I.bloc('Chem', 0.24, 0.24, 0.58, -0.35, 0.55, 1.36, P['cheminee'], bev=0.025)
     I.bloc('ChemC', 0.3, 0.3, 0.06, -0.35, 0.55, 1.92, P['pierre'], bev=0.015)

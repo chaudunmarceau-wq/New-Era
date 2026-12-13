@@ -117,10 +117,15 @@ def toit(nom, cx, cy, z0, larg, prof, h, mt, mt2, mpignon, faite='Y', debord=0.1
             zz = z0 + h * (1 - d / (larg / 2)) - 0.02 + i * 0.004
             ep = lp / rangs * 1.18
             nt_ = max(2, int(L_ / tuile)); lt = L_ / nt_
-            for j in range(nt_):
-                mm = random.choice([mt, mt, mt2]); off = (j + 0.5) * lt - L_ / 2
-                if faite == 'Y': bloc('%s_r%d_%d_%d' % (nom, s, i, j), ep, lt * 0.94, 0.06, cx + s * d, cy + off, zz - 0.03, mm, ry=s * pente, bev=0.018)
-                else: bloc('%s_r%d_%d_%d' % (nom, s, i, j), lt * 0.94, ep, 0.06, cx + off, cy + s * d, zz - 0.03, mm, rx=-s * pente, bev=0.018)
+            # les rangs impairs décalés d'une demi-tuile (pose à joints croisés)
+            bords = [j * lt for j in range(nt_ + 1)] if i % 2 == 0 else [0.0] + [(j + 0.5) * lt for j in range(nt_)] + [L_]
+            for j in range(len(bords) - 1):
+                a_, b_ = bords[j], bords[j + 1]; lj = b_ - a_
+                if lj < 0.02: continue
+                mm = random.choice([mt, mt, mt2]); off = (a_ + b_) / 2 - L_ / 2
+                jz = random.uniform(-0.006, 0.01); jr = random.uniform(-0.03, 0.03)
+                if faite == 'Y': bloc('%s_r%d_%d_%d' % (nom, s, i, j), ep, lj * 0.93, 0.06, cx + s * d, cy + off, zz - 0.03 + jz, mm, ry=s * pente + jr, bev=0.018)
+                else: bloc('%s_r%d_%d_%d' % (nom, s, i, j), lj * 0.93, ep, 0.06, cx + off, cy + s * d, zz - 0.03 + jz, mm, rx=-s * pente + jr, bev=0.018)
     if faite == 'Y':
         cyl(nom + '_faite', 0.065, L_, cx, cy - L_ / 2, z0 + h - 0.01, mt2, seg=10, axis='Y')
         prisme(nom + '_pignon', [(-larg / 2, 0), (larg / 2, 0), (0, h)], prof - 0.02, 'Y', mpignon, x=cx, y=cy, z=z0)
