@@ -371,8 +371,8 @@ if STYLE == 'illustre':
     def soleil_dir():
         sun = bpy.data.objects['LGT_Soleil']
         return (sun.matrix_world.to_quaternion() @ Vector((0, 0, 1))).normalized()
-    def lobe_mat(nom, tons, alpha=False):
-        name = 'DA_illustre_lobe_%s%s' % (nom, '_a' if alpha else '')
+    def lobe_mat(nom, tons, alpha=False, forme='rond'):
+        name = 'DA_illustre_lobe_%s%s%s' % (nom, '_a' if alpha else '', '_f' if forme == 'feuille' else '')
         m = bpy.data.materials.get(name)
         if m: return m
         m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); L = nt.links
@@ -394,7 +394,14 @@ if STYLE == 'illustre':
             sep = _n(nt, 'ShaderNodeSeparateXYZ'); L.new(tc.outputs['UV'], sep.inputs[0])
             mx = _n(nt, 'ShaderNodeMath'); mx.operation = 'SUBTRACT'; mx.inputs[1].default_value = 0.5; L.new(sep.outputs[0], mx.inputs[0])
             my = _n(nt, 'ShaderNodeMath'); my.operation = 'SUBTRACT'; my.inputs[1].default_value = 0.5; L.new(sep.outputs[1], my.inputs[0])
-            cmb = _n(nt, 'ShaderNodeCombineXYZ'); L.new(mx.outputs[0], cmb.inputs[0]); L.new(my.outputs[0], cmb.inputs[1])
+            if forme == 'feuille':   # une touche en amande : étirée en u, pincée aux deux bouts
+                sy2 = _n(nt, 'ShaderNodeMath'); sy2.operation = 'MULTIPLY'; sy2.inputs[1].default_value = 2.6; L.new(my.outputs[0], sy2.inputs[0])
+                ab = _n(nt, 'ShaderNodeMath'); ab.operation = 'ABSOLUTE'; L.new(mx.outputs[0], ab.inputs[0])
+                pin = _n(nt, 'ShaderNodeMath'); pin.operation = 'MULTIPLY_ADD'; pin.inputs[1].default_value = 1.4; pin.inputs[2].default_value = 0.0
+                L.new(ab.outputs[0], pin.inputs[0]); L.new(sy2.outputs[0], pin.inputs[2])
+                cmb = _n(nt, 'ShaderNodeCombineXYZ'); L.new(mx.outputs[0], cmb.inputs[0]); L.new(pin.outputs[0], cmb.inputs[1])
+            else:
+                cmb = _n(nt, 'ShaderNodeCombineXYZ'); L.new(mx.outputs[0], cmb.inputs[0]); L.new(my.outputs[0], cmb.inputs[1])
             ln = _n(nt, 'ShaderNodeVectorMath'); ln.operation = 'LENGTH'; L.new(cmb.outputs[0], ln.inputs[0])
             n2 = _n(nt, 'ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 5; L.new(tc.outputs['UV'], n2.inputs['Vector'])
             a2 = _n(nt, 'ShaderNodeMath'); a2.operation = 'MULTIPLY_ADD'; a2.inputs[1].default_value = 0.15; L.new(n2.outputs['Fac'], a2.inputs[0]); L.new(ln.outputs['Value'], a2.inputs[2])
@@ -427,6 +434,47 @@ if STYLE == 'illustre':
             if f.normal.dot(nrm) < 0: f.normal_flip()
             for lp, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): lp[uvl].uv = uv
         o = K._obj(nom, bm, lobe_mat(tons[2], tons, alpha=True)); o['ne_sans_encre'] = True
+    def houppier(nom, C, tons, n_touches, taille, ampl=0.1):
+        """Les touffes fondues en un seul volume (métaboules), cabossé par un bruit, puis couvert de touches en
+        amande orientées comme des coups de pinceau : on ne voit plus des boules mais une masse de feuillage."""
+        mb = bpy.data.metaballs.new(nom + '_mb'); mb.resolution = 0.06; mb.render_resolution = 0.06; mb.threshold = 0.6
+        ob = bpy.data.objects.new(nom + '_mb', mb); bpy.context.scene.collection.objects.link(ob)
+        for cx, cy, cz, rr, sz in C:
+            el = mb.elements.new(); el.co = (cx, cy, cz); el.radius = rr * 1.25; el.type = 'ELLIPSOID'
+            el.size_x = el.size_y = rr * 0.6; el.size_z = rr * 0.6 * sz
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+        bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
+        bm = bmesh.new(); bm.from_mesh(me); bpy.data.meshes.remove(me)
+        g0 = Vector((random.random() * 50, random.random() * 50, random.random() * 50))
+        bm.normal_update()
+        for v in bm.verts:
+            d = NZ.noise(v.co * 2.4 + g0) * 0.7 + NZ.noise(v.co * 6.0 + g0) * 0.3
+            v.co += v.normal * d * ampl
+        bm.normal_update()
+        faces = [(f.calc_center_median(), f.normal.copy(), f.calc_area()) for f in bm.faces]
+        o = K._obj(nom + '_masse', bm, lobe_mat(tons[2], tons), smooth=True)
+        # les touches, posées sur la masse, plus nombreuses là où la surface est grande
+        tot = sum(a for _, _, a in faces); acc = []; t0 = 0
+        for c, nrm, a in faces: t0 += a; acc.append(t0)
+        import bisect
+        bm2 = bmesh.new(); uvl = bm2.loops.layers.uv.verify()
+        for i in range(n_touches):
+            c, nrm, _ = faces[min(len(faces) - 1, bisect.bisect(acc, random.random() * tot))]
+            p = c + nrm * random.uniform(-0.01, 0.05)
+            # le coup de pinceau suit la pente : vers le bas et l'extérieur, avec un peu de jeu
+            bas = Vector((0, 0, -1)); dirc = (bas - nrm * bas.dot(nrm))
+            if dirc.length < 0.05: dirc = nrm.cross(Vector((1, 0, 0)))
+            dirc.normalize(); ang = random.uniform(-0.7, 0.7)
+            perp = nrm.cross(dirc)
+            e1 = (dirc * math.cos(ang) + perp * math.sin(ang)) * taille * random.uniform(0.8, 1.4)
+            e2 = nrm.cross(e1).normalized() * e1.length * 0.55
+            vs = [bm2.verts.new(p + e1 * sx + e2 * sy) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            f = bm2.faces.new(vs); f.normal_update()
+            if f.normal.dot(nrm) < 0: f.normal_flip()
+            for lp, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): lp[uvl].uv = uv
+        o2 = K._obj(nom + '_touches', bm2, lobe_mat(tons[2], tons, alpha=True, forme='feuille')); o2['ne_sans_encre'] = True
+
     def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'):
         g = random.random() * 100
         # le tronc, épais, qui se sépare en deux branches qui entrent dans le feuillage
@@ -441,13 +489,12 @@ if STYLE == 'illustre':
                 a = g + i * 6.283 / n_ + etage * 0.6
                 C.append((x + math.cos(a) * r * ray, y + math.sin(a) * r * ray, hc + dz * r + random.uniform(-0.06, 0.06) * r, r * rr0 * random.uniform(0.9, 1.1), 0.92))
         C.append((x, y, hc + 1.35 * r, r * 0.3, 0.95))
-        for i, (cx, cy, cz, rr, sz) in enumerate(C): lobe(nom + '_l%d' % i, rr, cx, cy, cz, TONS_ARBRE, sz)
-        lisere(nom + '_lis', C, 2600, r * 0.055, TONS_ARBRE)
+        houppier(nom, C, TONS_ARBRE, 3200, r * 0.075, ampl=r * 0.12)
     def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
         g = random.random() * 100
         C = [(x, y, r * 0.62, r * 0.85, 0.85)]
-        lobe(nom + '_l', r * 0.85, x, y, r * 0.62, TONS_BUIS, 0.85)
-        lisere(nom + '_lis', C, 120, r * 0.12, TONS_BUIS)
+        C = [(x, y, r * 0.6, r * 0.7, 0.85), (x + r * 0.35, y - r * 0.25, r * 0.5, r * 0.5, 0.85), (x - r * 0.3, y + r * 0.2, r * 0.5, r * 0.5, 0.85)]
+        houppier(nom, C, TONS_BUIS, 380, r * 0.13, ampl=r * 0.12)
         if fleurs:
             c = coul or random.choice(['fleur1', 'fleur2', 'fleur3'])
             for i in range(3):
