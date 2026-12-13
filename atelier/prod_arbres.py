@@ -103,7 +103,7 @@ def ramure(nom, p, d, L, r, prof, m, fins, etal=0.55, nmin=2):
         perp = d.cross(Vector((math.cos(a), math.sin(a), 0.3))).normalized()
         d2 = (d * random.uniform(0.6, 0.9) + perp * etal * random.uniform(0.7, 1.3)).normalized()
         if d2.z < 0.05: d2.z = 0.05; d2.normalize()
-        ramure('%s%d' % (nom, i), p1, d2, L * random.uniform(0.66, 0.82), r * 0.66, prof - 1, m, fins, etal, nmin)
+        ramure('%s%d' % (nom, i), p1, d2, L * random.uniform(0.66, 0.82), r * 0.72, prof - 1, m, fins, etal, nmin)
 
 # ------------------------------------------------------------------ les silhouettes
 # (hauteur du tronc nu, liste de touffes relative : (x, y, z, r, sz) en unités de r), r, h
@@ -156,13 +156,17 @@ def arbre(forme, v, nu=False):
     # le tronc et les branches maîtresses, jusque dans le feuillage
     if forme != 'bush':
         rt = 0.075 * r if forme not in ('column',) else 0.07
-        hb = h * (0.35 if forme != 'umbrella' else 0.7)
+        hb = h * ((0.3 if nu else 0.35) if forme != 'umbrella' else 0.7)
         branche('Tronc', Vector((0, 0, 0)), Vector((0, 0, hb)), rt * 1.35, rt, bois)
         I.cyl('Collet', rt * 1.7, 0.12, 0, 0, 0, bois, seg=12, r2=rt * 1.2)
         fins = []
         if nu:
-            ramure('Br', Vector((0, 0, hb)), Vector((0, 0, 1)), h * 0.3, rt, 4 if forme not in ('column', 'narrow') else 3, bois, fins, nmin=2,
-                   etal={'wide': 0.9, 'dome': 0.8, 'umbrella': 1.1, 'vase': 0.75, 'weep': 0.85, 'column': 0.25, 'narrow': 0.35}.get(forme, 0.6))
+            et = {'wide': 0.9, 'dome': 0.8, 'umbrella': 1.1, 'vase': 0.75, 'weep': 0.85, 'column': 0.25, 'narrow': 0.35}.get(forme, 0.6)
+            nb = 2 if forme in ('column', 'narrow') else 3
+            for i in range(nb):
+                a = g + i * 6.283 / nb
+                d0 = Vector((math.cos(a) * et * 0.8, math.sin(a) * et * 0.8, 1.0)).normalized()
+                ramure('Br%d' % i, Vector((0, 0, hb)), d0, h * 0.3, rt * 0.75, 3, bois, fins, nmin=2, etal=et)
             if forme == 'weep':
                 for i, p in enumerate(fins[:40]):
                     branche('Pend%d' % i, p, p + Vector((random.uniform(-0.1, 0.1), random.uniform(-0.1, 0.1), -h * 0.35)), 0.012, 0.008, bois)
@@ -192,7 +196,7 @@ def arbre(forme, v, nu=False):
     # quelques fleurs / fruits sur le pourtour
     for i in range(14):
         c = random.choice(C); u = random.uniform(-0.2, 1); a = random.uniform(0, 6.283); q = math.sqrt(max(0, 1 - u * u))
-        I.boule('Fl%d' % i, r * 0.045, c[0] + math.cos(a) * q * c[3] * 1.05, c[1] + math.sin(a) * q * c[3] * 1.05, c[2] + u * c[3] * c[4] * 1.05, fleur, sub=2)
+        I.boule('Fl%d' % i, r * 0.045, c[0] + math.cos(a) * q * c[3] * 0.9, c[1] + math.sin(a) * q * c[3] * 0.9, c[2] + u * c[3] * c[4] * 0.9, fleur, sub=2)
 
 ANCIENS = None
 def lancer_un(forme, v, nu):
