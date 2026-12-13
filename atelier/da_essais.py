@@ -457,7 +457,7 @@ if STYLE == 'illustre':
             v.co += v.normal * d * ampl
         bm.normal_update()
         faces = [(f.calc_center_median(), f.normal.copy(), f.calc_area()) for f in bm.faces]
-        o = K._obj(nom + '_masse', bm, lobe_mat(tons[2], tons), smooth=True)
+        o = K._obj(nom + '_masse', bm, lobe_mat(tons[2], tons), smooth=True); o['ne_sans_encre'] = True
         # les touches, posées sur la masse, plus nombreuses là où la surface est grande
         tot = sum(a for _, _, a in faces); acc = []; t0 = 0
         for c, nrm, a in faces: t0 += a; acc.append(t0)
@@ -662,7 +662,7 @@ cyl('FontCol', 0.07, 0.45, -0.6, -2.4, 0.2, 'pierre', seg=10); boule('FontVasque
 objs = K.objets()
 bpy.context.view_layer.update()
 A.nettoyer_encre()
-ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008, 'doux': 0.0, 'illustre': 0.0}[STYLE]))
+ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008, 'doux': 0.0, 'illustre': 0.011}[STYLE]))
 if ep: A.encrer(objs, ep=ep)
 sc = bpy.context.scene
 sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8), 'doux': (1, 0.94, 0.84), 'illustre': (1, 0.93, 0.82)}[STYLE]
