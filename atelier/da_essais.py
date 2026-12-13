@@ -508,10 +508,10 @@ cyl('FontCol', 0.07, 0.45, -0.6, -2.4, 0.2, 'pierre', seg=10); boule('FontVasque
 objs = K.objets()
 bpy.context.view_layer.update()
 A.nettoyer_encre()
-ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008, 'doux': 0.0}[STYLE]))
+ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008, 'doux': 0.0, 'illustre': 0.0}[STYLE]))
 if ep: A.encrer(objs, ep=ep)
 sc = bpy.context.scene
-sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8), 'doux': (1, 0.94, 0.84)}[STYLE]
+sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8), 'doux': (1, 0.94, 0.84), 'illustre': (1, 0.93, 0.82)}[STYLE]
 if DOUX:
     # une lumière de beau jour : un soleil chaud aux ombres douces, et le ciel bleu qui éclaire les ombres
     sun.data.energy = 3.4; sun.data.angle = math.radians(14)
