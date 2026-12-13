@@ -388,7 +388,7 @@ if STYLE == 'illustre':
         cr = _n(nt, 'ShaderNodeValToRGB'); E = cr.color_ramp.elements; cr.color_ramp.interpolation = 'EASE'
         E[0].position, E[0].color = 0.0, (*A.srgb(tons[0]), 1); E[1].position, E[1].color = 0.95, (*A.srgb(tons[3]), 1)
         e = E.new(0.35); e.color = (*A.srgb(tons[1]), 1); e = E.new(0.65); e.color = (*A.srgb(tons[2]), 1)
-        mr = _n(nt, 'ShaderNodeMapRange'); mr.inputs[1].default_value = -0.6; mr.inputs[2].default_value = 0.9
+        mr = _n(nt, 'ShaderNodeMapRange'); mr.inputs[1].default_value = -0.85; mr.inputs[2].default_value = 0.65
         L.new(sm.outputs[0], mr.inputs[0]); L.new(mr.outputs[0], cr.inputs[0]); L.new(cr.outputs[0], bs.inputs['Base Color'])
         if alpha:
             sep = _n(nt, 'ShaderNodeSeparateXYZ'); L.new(tc.outputs['UV'], sep.inputs[0])
@@ -397,15 +397,15 @@ if STYLE == 'illustre':
             cmb = _n(nt, 'ShaderNodeCombineXYZ'); L.new(mx.outputs[0], cmb.inputs[0]); L.new(my.outputs[0], cmb.inputs[1])
             ln = _n(nt, 'ShaderNodeVectorMath'); ln.operation = 'LENGTH'; L.new(cmb.outputs[0], ln.inputs[0])
             n2 = _n(nt, 'ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 5; L.new(tc.outputs['UV'], n2.inputs['Vector'])
-            a2 = _n(nt, 'ShaderNodeMath'); a2.operation = 'MULTIPLY_ADD'; a2.inputs[1].default_value = 0.3; L.new(n2.outputs['Fac'], a2.inputs[0]); L.new(ln.outputs['Value'], a2.inputs[2])
+            a2 = _n(nt, 'ShaderNodeMath'); a2.operation = 'MULTIPLY_ADD'; a2.inputs[1].default_value = 0.15; L.new(n2.outputs['Fac'], a2.inputs[0]); L.new(ln.outputs['Value'], a2.inputs[2])
             lt = _n(nt, 'ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = 0.5; L.new(a2.outputs[0], lt.inputs[0])
             L.new(lt.outputs[0], bs.inputs['Alpha'])
             try: m.surface_render_method = 'DITHERED'
             except Exception: m.blend_method = 'CLIP'
         m['ne_base'] = tons[2]; m['ne_nuit'] = ''; m.diffuse_color = (*A.srgb(tons[2]), 1)
         return m
-    TONS_ARBRE = ['356E58', '4E8A48', '79AE4E', 'B9D46A']     # ombre sarcelle, vert, vert clair, vert-jaune au soleil
-    TONS_BUIS = ['2E6450', '43803F', '62A046', '94C258']
+    TONS_ARBRE = ['3E7A5C', '5C9A48', '8CC052', 'C8DE74']     # ombre sarcelle, vert, vert clair, vert-jaune au soleil
+    TONS_BUIS = ['336E52', '4C8C42', '72AE4A', 'A6CC5E']
     def lobe(nom, r, x, y, z, tons, sz=1.0):
         bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
         for v in bm.verts: v.co = Vector((v.co.x * r, v.co.y * r, v.co.z * r * sz))
@@ -442,7 +442,7 @@ if STYLE == 'illustre':
                 C.append((x + math.cos(a) * r * ray, y + math.sin(a) * r * ray, hc + dz * r + random.uniform(-0.06, 0.06) * r, r * rr0 * random.uniform(0.9, 1.1), 0.92))
         C.append((x, y, hc + 1.35 * r, r * 0.3, 0.95))
         for i, (cx, cy, cz, rr, sz) in enumerate(C): lobe(nom + '_l%d' % i, rr, cx, cy, cz, TONS_ARBRE, sz)
-        lisere(nom + '_lis', C, 1400, r * 0.09, TONS_ARBRE)
+        lisere(nom + '_lis', C, 2600, r * 0.055, TONS_ARBRE)
     def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
         g = random.random() * 100
         C = [(x, y, r * 0.62, r * 0.85, 0.85)]
@@ -589,7 +589,7 @@ fenetre('H_F3', HX + 0.35, HY - 0.66, 1.08, 0.3, 0.38, '-y', volets=True)
 fenetre('H_F4', HX + 0.71, HY, 0.45, 0.28, 0.36, '+x', volets=True); fenetre('H_F5', HX + 0.76, HY, 1.12, 0.28, 0.36, '+x', volets=True, jardiniere=True)
 cyl('H_Lanterne', 0.05, 0.12, HX + 0.65, HY - 0.68, 0.7, 'or_', seg=8)
 # --- la carte autour : arbres, haie, clôture, fleurs, un banc, un lampadaire, une fontaine
-arbre('A1', -2.85, -2.65, 2.0, 0.78); arbre('A2', 2.9, 2.95, 1.8, 0.68); arbre('A3', -2.95, 2.95, 2.3, 0.62, sorte='sapin')
+arbre('A1', -2.85, -2.65, 2.4 if STYLE == 'illustre' else 2.0, 0.85 if STYLE == 'illustre' else 0.78); arbre('A2', 2.9, 2.95, 2.2 if STYLE == 'illustre' else 1.8, 0.78 if STYLE == 'illustre' else 0.68); arbre('A3', -2.95, 2.95, 2.3, 0.62, sorte='sapin')
 arbre('A4', -3.05, 0.35, 1.5, 0.5)
 for i in range(7): buisson('Haie%d' % i, 0.25 + i * 0.36, 2.95, 0.2, fleurs=(i % 3 == 0), coul='fleur3')
 lierre('Lierre', MX - 1.28, MY - 1.63, MX - 0.95, MY - 1.63, 0.25, 1.75, n=34)
