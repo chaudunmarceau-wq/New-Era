@@ -31,7 +31,7 @@ def chalet(P, sol=False):
         for k in range(5):
             z = 0.9 + k * 0.11; nx, ny = I.FACES[f]
             I.bloc('Pl%s%d' % (f, k), 0.02 if nx else L, L if nx else 0.02, 0.025, c[0] + nx * 0.01, c[1] + ny * 0.01, z, P['boisF'], bev=0)
-    I.toit('Toit', 0, 0, 1.45, 1.66, 1.86, 0.62, P['toit'], P['toit2'], P['bois'], faite='Y', debord=0.3, rangs=7, tuile=0.22)
+    I.toit('Toit', 0, 0, 1.45, 1.66, 1.86, 0.46, P['toit'], P['toit2'], P['bois'], faite='Y', debord=0.32, rangs=6, tuile=0.22)
     B.cheminee('Chem', -0.35, -0.42, 1.55, 2.07, P)
     # le balcon du pignon (-y)
     I.bloc('BalDeck', 1.5, 0.34, 0.05, 0, -1.1, 0.85, P['boisF'], bev=0.015)
@@ -114,7 +114,9 @@ def plate(P, sol=False):
     I.bloc('Auvent', 0.4, 0.6, 0.04, 1.05, 0.4, 0.78, P['metal'], bev=0.01)
     for y in (-0.4, 0.45): I.fenetre('B%.1f' % y, '-x', -0.95, y, 0.3, 0.36, 0.4, P, volets=False)
     # garde-corps vitré sur la terrasse
-    I.bloc('GC1', 0.03, 1.5, 0.22, 0.92, 0, 1.0, P['vitre'], bev=0); I.bloc('GC2', 0.7, 0.03, 0.22, 0.55, -0.77, 1.0, P['vitre'], bev=0)
+    I.bloc('GC1', 0.03, 1.5, 0.03, 0.92, 0, 1.22, P['alu'], bev=0); I.bloc('GC2', 0.7, 0.03, 0.03, 0.57, -0.77, 1.22, P['alu'], bev=0)
+    for k in range(7): I.bloc('GCp%d' % k, 0.025, 0.025, 0.24, 0.92, -0.75 + k * 0.25, 0.99, P['alu'], bev=0)
+    for k in range(3): I.bloc('GCq%d' % k, 0.025, 0.025, 0.24, 0.3 + k * 0.3, -0.77, 0.99, P['alu'], bev=0)
     for k in range(3): B.buisson('Bu%d' % k, 0.6, -0.45 + k * 0.32, r=0.1)
     I.bloc('Jard', 0.16, 0.6, 0.12, 0.75, 0.3, 0.99, P['bardageF'], bev=0.02)
     if sol: B.panneaux('Pan', -0.35, 0.2, 1.75, 2, 2, P, pas=0.42)
