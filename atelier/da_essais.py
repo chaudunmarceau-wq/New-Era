@@ -482,8 +482,8 @@ if STYLE == 'illustre':
     def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'):
         g = random.random() * 100
         # le tronc, épais, qui se sépare en deux branches qui entrent dans le feuillage
-        cyl(nom + '_t', 0.15, h * 0.42, x, y, 0.0, 'tronc', seg=14, r2=0.11)
-        cyl(nom + '_col', 0.2, 0.08, x, y, 0.0, 'tronc', seg=14, r2=0.15)
+        cyl(nom + '_t', 0.095, h * 0.42, x, y, 0.0, 'tronc', seg=14, r2=0.065)
+        cyl(nom + '_col', 0.15, 0.1, x, y, 0.0, 'tronc', seg=14, r2=0.095)
         for i, a in enumerate((g, g + 2.6)):
             bloc(nom + '_br%d' % i, 0.08, 0.08, h * 0.28, x + math.cos(a) * 0.05, y + math.sin(a) * 0.05, h * 0.38, 'tronc', rx=math.sin(a) * -0.55, ry=math.cos(a) * 0.55, bev=0.03)
         # le houppier : une dizaine de touffes rondes, en ovale plus haut que large (bas, milieu, haut)
@@ -721,7 +721,15 @@ if STYLE == 'illustre':
             img_in = [i for i in hsn.inputs if i.type == 'RGBA'][0]
             tree.links.new(last, img_in); last = hsn.outputs[0]
         except Exception as e: print('sat :', e)
-        tree.links.new(rl.outputs['Image'], kw.inputs[0]); tree.links.new(last, sa.inputs[0]); tree.links.new(rl.outputs['Alpha'], sa.inputs[1])
+        # sous le pinceau, un fond vert moyen (et pas noir) : les bords des feuilles ne s'assombrissent plus
+        try:
+            ao_ = tree.nodes.new('CompositorNodeAlphaOver')
+            ins = [i for i in ao_.inputs if i.type == 'RGBA']
+            ins[0].default_value = (0.42, 0.56, 0.3, 1)
+            tree.links.new(rl.outputs['Image'], ins[1]); src_img = ao_.outputs[0]
+        except Exception as e:
+            print('fond :', e); src_img = rl.outputs['Image']
+        tree.links.new(src_img, kw.inputs[0]); tree.links.new(last, sa.inputs[0]); tree.links.new(rl.outputs['Alpha'], sa.inputs[1])
         tree.links.new(sa.outputs[0], out.inputs[0])
     except Exception as e:
         print('compositeur :', e)
