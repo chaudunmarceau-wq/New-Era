@@ -322,7 +322,7 @@ def kiosque(P):
     for k in range(3): I.bloc('Mar%d' % k, 0.3, 0.9, 0.15, 1.5 + k * 0.12 - 0.1, 0, 0.3 - k * 0.15, P['pierre'], bev=0.01)
     for k in range(8):
         a = k * math.pi / 4; I.cyl('Col%d' % k, 0.06, 1.6, math.cos(a) * 1.3, math.sin(a) * 1.3, 0.45, P['fonte'], seg=10)
-        if k: I.bloc('Gc%d' % k, 0.04, 1.0, 0.35, math.cos(a + 0.39) * 1.35, math.sin(a + 0.39) * 1.35, 0.45, P['fonte'], rz=a + 0.39 + math.pi / 2, bev=0)
+        if k: I.bloc('Gc%d' % k, 0.04, 1.0, 0.35, math.cos(a + 0.39) * 1.35, math.sin(a + 0.39) * 1.35, 0.45, P['fonte'], rz=a + 0.39, bev=0)
     I.cyl('Toit', 1.65, 0.9, 0, 0, 2.05, P['vert'], seg=8, r2=0.15)
     I.cyl('Lant', 0.15, 0.3, 0, 0, 2.95, P['vert'], seg=8, r2=0.08)
     I.boule('Pt', 0.07, 0, 0, 3.28, P['or'], sub=1)
