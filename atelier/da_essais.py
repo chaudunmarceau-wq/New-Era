@@ -43,12 +43,17 @@ def matiere(nom, hexc, grain=0.1, nuit=None, emit=None):
             hs0 = _n(nt, 'ShaderNodeHueSaturation'); hs0.inputs['Color'].default_value = (*A.srgb(hexc), 1)
             L.new(r0.outputs[0], hs0.inputs['Value']); L.new(hs0.outputs[0], bs.inputs['Base Color'])
         if nom == 'herbe' and STYLE == 'illustre':
-            tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.55; nz.inputs['Detail'].default_value = 3
-            nz.inputs['Distortion'].default_value = 0.6; L.new(tc.outputs['Object'], nz.inputs['Vector'])
+            tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.1; nz.inputs['Detail'].default_value = 4
+            nz.inputs['Distortion'].default_value = 0.8; L.new(tc.outputs['Object'], nz.inputs['Vector'])
+            mp = _n(nt, 'ShaderNodeMapping'); mp.inputs['Scale'].default_value = (2.0, 9.0, 1.0); mp.inputs['Rotation'].default_value = (0, 0, 0.6)
+            L.new(tc.outputs['Object'], mp.inputs[0])
+            st = _n(nt, 'ShaderNodeTexNoise'); st.inputs['Scale'].default_value = 3.0; st.inputs['Detail'].default_value = 6; L.new(mp.outputs[0], st.inputs['Vector'])
+            mix = _n(nt, 'ShaderNodeMath'); mix.operation = 'MULTIPLY_ADD'; mix.inputs[1].default_value = 0.35; L.new(st.outputs['Fac'], mix.inputs[0])
+            sc0 = _n(nt, 'ShaderNodeMath'); sc0.operation = 'MULTIPLY'; sc0.inputs[1].default_value = 0.8; L.new(nz.outputs['Fac'], sc0.inputs[0]); L.new(sc0.outputs[0], mix.inputs[2])
             cr = _n(nt, 'ShaderNodeValToRGB'); E = cr.color_ramp.elements; cr.color_ramp.interpolation = 'EASE'
-            E[0].position, E[0].color = 0.3, (*A.srgb('7FB84C'), 1); E[1].position, E[1].color = 0.72, (*A.srgb('B4D670'), 1)
-            e = E.new(0.5); e.color = (*A.srgb('95C85A'), 1)
-            L.new(nz.outputs['Fac'], cr.inputs[0]); L.new(cr.outputs[0], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.9
+            E[0].position, E[0].color = 0.38, (*A.srgb('6EAA42'), 1); E[1].position, E[1].color = 0.72, (*A.srgb('C2DE78'), 1)
+            e = E.new(0.52); e.color = (*A.srgb('90C656'), 1); e = E.new(0.62); e.color = (*A.srgb('A6D262'), 1)
+            L.new(mix.outputs[0], cr.inputs[0]); L.new(cr.outputs[0], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.9
             return m
         if nom in ('herbe',):
             # un gazon tondu : de grandes taches douces, à peine visibles
@@ -375,9 +380,9 @@ if STYLE == 'illustre':
         bs.inputs['Roughness'].default_value = 0.85
         geo = _n(nt, 'ShaderNodeNewGeometry'); dv = _n(nt, 'ShaderNodeVectorMath'); dv.operation = 'DOT_PRODUCT'
         L.new(geo.outputs['Normal'], dv.inputs[0]); dv.inputs[1].default_value = soleil_dir()
-        tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 9; nz.inputs['Detail'].default_value = 2
+        tc = _n(nt, 'ShaderNodeTexCoord'); nz = _n(nt, 'ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 14; nz.inputs['Detail'].default_value = 3
         L.new(tc.outputs['Object'], nz.inputs['Vector'])
-        ad = _n(nt, 'ShaderNodeMath'); ad.operation = 'MULTIPLY_ADD'; ad.inputs[1].default_value = 0.35; ad.inputs[2].default_value = -0.17
+        ad = _n(nt, 'ShaderNodeMath'); ad.operation = 'MULTIPLY_ADD'; ad.inputs[1].default_value = 0.6; ad.inputs[2].default_value = -0.3
         L.new(nz.outputs['Fac'], ad.inputs[0])
         sm = _n(nt, 'ShaderNodeMath'); sm.operation = 'ADD'; L.new(dv.outputs['Value'], sm.inputs[0]); L.new(ad.outputs[0], sm.inputs[1])
         cr = _n(nt, 'ShaderNodeValToRGB'); E = cr.color_ramp.elements; cr.color_ramp.interpolation = 'EASE'
@@ -425,19 +430,19 @@ if STYLE == 'illustre':
     def arbre(nom, x, y, h=1.9, r=0.75, sorte='feuillu'):
         g = random.random() * 100
         # le tronc, épais, qui se sépare en deux branches qui entrent dans le feuillage
-        cyl(nom + '_t', 0.15, h * 0.5, x, y, 0.0, 'tronc', seg=14, r2=0.11)
+        cyl(nom + '_t', 0.15, h * 0.42, x, y, 0.0, 'tronc', seg=14, r2=0.11)
         cyl(nom + '_col', 0.2, 0.08, x, y, 0.0, 'tronc', seg=14, r2=0.15)
         for i, a in enumerate((g, g + 2.6)):
-            bloc(nom + '_br%d' % i, 0.08, 0.08, h * 0.32, x + math.cos(a) * 0.05, y + math.sin(a) * 0.05, h * 0.45, 'tronc', rx=math.sin(a) * -0.55, ry=math.cos(a) * 0.55, bev=0.03)
-        # le houppier : sept touffes rondes en nuage
-        hc = h * 0.86
-        C = [(x, y, hc + r * 0.35, r * 0.55, 0.92)]
-        for i in range(5):
-            a = g + i * 1.257
-            C.append((x + math.cos(a) * r * 0.52, y + math.sin(a) * r * 0.52, hc + random.uniform(-0.12, 0.12) * r, r * random.uniform(0.46, 0.56), 0.9))
-        C.append((x + r * 0.25, y - r * 0.3, hc - r * 0.42, r * 0.45, 0.85))
+            bloc(nom + '_br%d' % i, 0.08, 0.08, h * 0.28, x + math.cos(a) * 0.05, y + math.sin(a) * 0.05, h * 0.38, 'tronc', rx=math.sin(a) * -0.55, ry=math.cos(a) * 0.55, bev=0.03)
+        # le houppier : une dizaine de touffes rondes, en ovale plus haut que large (bas, milieu, haut)
+        hc = h * 0.62; C = []
+        for etage, (n_, rr0, dz, ray) in enumerate(((4, 0.46, 0.0, 0.5), (4, 0.44, 0.55, 0.42), (2, 0.4, 1.0, 0.22))):
+            for i in range(n_):
+                a = g + i * 6.283 / n_ + etage * 0.6
+                C.append((x + math.cos(a) * r * ray, y + math.sin(a) * r * ray, hc + dz * r + random.uniform(-0.06, 0.06) * r, r * rr0 * random.uniform(0.9, 1.1), 0.92))
+        C.append((x, y, hc + 1.35 * r, r * 0.3, 0.95))
         for i, (cx, cy, cz, rr, sz) in enumerate(C): lobe(nom + '_l%d' % i, rr, cx, cy, cz, TONS_ARBRE, sz)
-        lisere(nom + '_lis', C, 700, r * 0.07, TONS_ARBRE)
+        lisere(nom + '_lis', C, 1400, r * 0.09, TONS_ARBRE)
     def buisson(nom, x, y, r=0.24, fleurs=True, coul=None):
         g = random.random() * 100
         C = [(x, y, r * 0.62, r * 0.85, 0.85)]
