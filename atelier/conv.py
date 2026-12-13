@@ -31,15 +31,25 @@ def _etat(**kw):
     except Exception: e = {}
     e.update(kw); json.dump(e, open(ETAT, 'w'))
 def fond(etapes):
-    """etapes : liste de fonctions sans argument (chacune rend un lot) ; exécutées l'une après l'autre."""
-    file = list(etapes); _etat(debut=time.time(), fait=0, total=len(file), fini=False, erreur='')
+    """etapes : liste de fonctions sans argument (chacune rend un lot) ; exécutées l'une après l'autre.
+    La file est partagée (bpy.app.driver_namespace) : un nouvel appel ajoute à la suite d'un lot en cours."""
+    ns = bpy.app.driver_namespace
+    file = ns.setdefault('NE_FILE', [])
+    file.extend(etapes)
+    if ns.get('NE_TOURNE'):
+        try: e = json.load(open(ETAT))
+        except Exception: e = {}
+        _etat(total=e.get('total', 0) + len(etapes), fini=False); return
+    ns['NE_TOURNE'] = True
+    _etat(debut=time.time(), fait=0, total=len(file), fini=False, erreur='')
     def tic():
-        if not file:
-            _etat(fini=True, fin=time.time()); return None
-        f = file.pop(0)
-        try: r = f(); _etat(fait=json.load(open(ETAT))['fait'] + 1, dernier=str(r)[:400])
+        f = ns['NE_FILE']
+        if not f:
+            ns['NE_TOURNE'] = False; _etat(fini=True, fin=time.time()); return None
+        g = f.pop(0)
+        try: r = g(); _etat(fait=json.load(open(ETAT))['fait'] + 1, dernier=str(r)[:400])
         except Exception as ex:
-            import traceback; _etat(erreur=traceback.format_exc()[-1500:], fini=True); return None
+            import traceback; _etat(erreur=json.load(open(ETAT)).get('erreur', '') + traceback.format_exc()[-1200:])
         return 0.2
     bpy.app.timers.register(tic, first_interval=0.5)
 def fond_scripts(scripts, quoi=''):
