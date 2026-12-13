@@ -124,9 +124,9 @@ def touffes(forme, r, h, g):
         for k in range(4): anneau(3, 0.3, hc + k * 0.55 * r, 0.42 - k * 0.04, 1.0)
         C.append((0, 0, hc + 2.3 * r, r * 0.25, 1.1))
     elif forme == 'column':
-        hc = h * 0.25
-        for k in range(7): anneau(3, 0.18, hc + k * 0.5 * r, 0.36 - abs(k - 3) * 0.03, 1.15, 0.03)
-        C.append((0, 0, hc + 3.6 * r, r * 0.2, 1.3))
+        hc = h * 0.22
+        for k in range(6): anneau(2, 0.1, hc + k * 0.55 * r, 0.5 - abs(k - 2.5) * 0.04, 1.25, 0.02)
+        C.append((0, 0, hc + 3.3 * r, r * 0.28, 1.3))
     elif forme == 'airy':
         hc = h * 0.55
         for (x, y, z, rr) in ((0.35, -0.1, 0.0, 0.5), (-0.4, 0.2, 0.25, 0.42), (0.05, 0.35, 0.7, 0.38), (0.25, -0.3, 0.8, 0.32)):
@@ -181,7 +181,8 @@ def arbre(forme, v, nu=False):
             ramure('Bb%d' % i, Vector((0, 0, 0.02)), Vector((math.cos(a) * 0.5, math.sin(a) * 0.5, 0.85)).normalized(), r * 0.45, 0.04, 2, bois, fins, etal=0.7)
         return
     n_t = int(3600 * (r / 1.25) ** 2 * (len(C) / 11) ** 0.5) + 200
-    o, o2 = I.houppier('H', C, ['000000'] * 4, n_t, r * 0.08, ampl=r * 0.17, fusion=1.18)
+    fus = {'column': 1.4, 'narrow': 1.3, 'bush': 1.3}.get(forme, 1.18)
+    o, o2 = I.houppier('H', C, ['000000'] * 4, n_t, r * 0.08, ampl=r * 0.17, fusion=fus)
     o.data.materials[0] = feuille; o2.data.materials[0] = feuilleA
     if forme == 'weep':   # les rideaux de feuilles qui tombent
         bm = bmesh.new(); uvl = bm.loops.layers.uv.verify()

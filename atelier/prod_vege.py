@@ -8,11 +8,11 @@ OUTD = PA.OUTD
 
 def buisson(v):
     r = 0.55 * random.uniform(0.9, 1.1)
-    C = [(0, 0, r * 0.55, r * 0.7, 0.8)]
-    for i in range(4):
-        a = i * 1.57 + random.uniform(-0.3, 0.3)
-        C.append((math.cos(a) * r * 0.45, math.sin(a) * r * 0.45, r * 0.45, r * random.uniform(0.45, 0.55), 0.8))
-    o, o2 = I.houppier('B', C, ['000000'] * 4, int(1100 * (r / 0.55) ** 2), r * 0.11, ampl=r * 0.1)
+    C = [(0, 0, r * 0.5, r * 0.62, 0.72)]
+    for i in range(6):
+        a = i * 1.047 + random.uniform(-0.35, 0.35); d = random.uniform(0.45, 0.7)
+        C.append((math.cos(a) * r * d, math.sin(a) * r * d * 0.85, r * random.uniform(0.32, 0.55), r * random.uniform(0.32, 0.46), 0.75))
+    o, o2 = I.houppier('B', C, ['000000'] * 4, int(1500 * (r / 0.55) ** 2), r * 0.1, ampl=r * 0.2, fusion=1.3)
     o.data.materials[0] = PA.mat_masque(0); o2.data.materials[0] = PA.mat_masque(0, True)
     if v == 3:
         for i in range(16):
