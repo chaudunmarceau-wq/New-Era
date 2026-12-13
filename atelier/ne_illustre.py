@@ -286,3 +286,79 @@ def rendre_vues(cle, n_vues=2, k=3, pal=0, dossier=None, ombre=False):
         out[nm + '_n'] = A.rendre_nuit(nm + '_n', K.objets(), k=k, dossier=dossier, ombre=ombre)
     K.tourner(0)
     return out
+
+# ------------------------------------------------------------------ arbres
+def _hex(c): return '%02X%02X%02X' % tuple(int(max(0, min(1, v)) * 255) for v in c)
+def _rgb(h): return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+def tons_de(hexc):
+    """Quatre tons (ombre sarcelle → lumière jaune) tirés d'une couleur."""
+    c = _rgb(hexc); om = [0.17, 0.33, 0.32]; so = [0.95, 0.93, 0.6]
+    mix = lambda a, b, t: [a[i] * (1 - t) + b[i] * t for i in range(3)]
+    return [_hex(mix(c, om, 0.55)), _hex(mix(c, om, 0.22)), _hex(c), _hex(mix(c, so, 0.4))]
+
+def arbre(nom, x, y, h=1.9, r=0.75, tons=TONS_ARBRE, tronc=None, sorte='feuillu'):
+    g = random.random() * 100
+    mt = tronc or mat('tronc', '75553A')
+    if sorte == 'sapin':
+        cyl(nom + '_t', 0.07, h * 0.3, x, y, 0.0, mt, seg=10, r2=0.05)
+        C = [(x, y, h * (0.32 + t * 0.2), r * (1 - t * 0.28), 0.6) for t in (0, 1, 2)]
+        houppier(nom, C, ['2E5E4E', '3E7448', '5A9446', '8CB45A'], int(900 * (r / 0.6) ** 2) + 120, r * 0.09, ampl=r * 0.1)
+        return
+    cyl(nom + '_t', 0.095 * r / 0.75, h * 0.42, x, y, 0.0, mt, seg=12, r2=0.065 * r / 0.75)
+    cyl(nom + '_col', 0.15 * r / 0.75, 0.08, x, y, 0.0, mt, seg=12, r2=0.095 * r / 0.75)
+    for i, a in enumerate((g, g + 2.6)):
+        bloc(nom + '_br%d' % i, 0.08 * r / 0.75, 0.08 * r / 0.75, h * 0.28, x + math.cos(a) * 0.05, y + math.sin(a) * 0.05, h * 0.38, mt,
+             rx=math.sin(a) * -0.55, ry=math.cos(a) * 0.55, bev=0.02)
+    hc = h * 0.62; C = []
+    for etage, (n_, rr0, dz, ray) in enumerate(((4, 0.46, 0.0, 0.5), (4, 0.44, 0.55, 0.42), (2, 0.4, 1.0, 0.22))):
+        for i in range(n_):
+            a = g + i * 6.283 / n_ + etage * 0.6
+            C.append((x + math.cos(a) * r * ray, y + math.sin(a) * r * ray, hc + dz * r + random.uniform(-0.06, 0.06) * r, r * rr0 * random.uniform(0.9, 1.1), 0.92))
+    C.append((x, y, hc + 1.35 * r, r * 0.3, 0.95))
+    houppier(nom, C, tons, int(3200 * (r / 0.85) ** 2) + 150, r * 0.075, ampl=r * 0.12)
+
+# ------------------------------------------------------------------ convertir les anciens scripts de sprites
+_ORIG = {}
+def activer(dossier=None):
+    """Après cet appel, un ancien script (ne_atelier / ne_kit) produit des sprites illustrés :
+    matières, blocs arrondis, arbres et buissons en touches, rendu filtré, sortie dans le dossier illustré."""
+    if _ORIG: return
+    _ORIG.update(scene=A.scene, mat=A.mat, box=K.box, arbre=K.arbre, buisson=K.buisson, rv=K.rendre_vues, out=A.OUT)
+    A.OUT = dossier or os.path.join(os.path.dirname(A.OUT), 'illustre')
+    def scene_():
+        cam, sun = _ORIG['scene']()
+        sc = bpy.context.scene
+        sun.data.energy = REG['soleil']; sun.data.angle = math.radians(REG['angle']); sun.data.color = (1, 0.93, 0.82)
+        bg = sc.world.node_tree.nodes.get('Background'); bg.inputs[0].default_value = REG['ciel_coul']; bg.inputs[1].default_value = REG['ciel']
+        for k, v in (('use_raytracing', True), ('use_gtao', True), ('gtao_distance', 0.6), ('use_soft_shadows', True)):
+            try: setattr(sc.eevee, k, v)
+            except Exception: pass
+        return cam, sun
+    A.scene = scene_
+    def mat_(name, hexc, grain=0.08, emit=None, estr=0.0, nuit=None):
+        if emit: return mat(name, hexc, nuit=nuit, emit=emit, peint=False)
+        return mat(name, hexc, nuit=nuit, peint=grain > 0.035 and not nuit, rugo=0.2 if nuit else 0.72, patine=grain >= 0.1)
+    A.mat = mat_
+    def box_(name, sx, sy, sz, x, y, z, m, bev=0.0, seg=2, rz=0.0, parent=None):
+        b = max(bev, min(0.07, min(sx, sy, sz) * 0.22))
+        o = bloc(name, sx, sy, sz, x, y, z, m, rz=rz, bev=b, seg=3)
+        if parent: o.parent = parent
+        return o
+    K.box = box_
+    def arbre_(name, x, y, h=1.2, r=0.38, m_feuille=None, m_tronc=None):
+        b = m_feuille.get('ne_base') if m_feuille else None
+        tons = TONS_ARBRE if not b else tons_de(b)
+        return arbre(name, x, y, h=h * 1.15, r=r * 1.1, tons=tons, tronc=m_tronc)
+    K.arbre = arbre_
+    def buisson_(name, x, y, r, m):
+        b = m.get('ne_base') if m else None
+        return buisson(name, x, y, r=r * 1.05, tons=tons_de(b) if b else TONS_BUIS, n=int(380 * (r / 0.2) ** 2) + 60)
+    K.buisson = buisson_
+    def rv_(cle, n_vues=2, k=3, pal=0, dossier=None, ombre_sol=False):
+        return rendre_vues(cle, n_vues=n_vues, k=k, pal=pal, dossier=dossier or A.OUT)
+    K.rendre_vues = rv_
+
+def desactiver():
+    if not _ORIG: return
+    A.scene, A.mat, K.box, K.arbre, K.buisson, K.rendre_vues, A.OUT = (_ORIG[k] for k in ('scene', 'mat', 'box', 'arbre', 'buisson', 'rv', 'out'))
+    _ORIG.clear()
