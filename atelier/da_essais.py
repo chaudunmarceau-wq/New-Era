@@ -662,8 +662,31 @@ cyl('FontCol', 0.07, 0.45, -0.6, -2.4, 0.2, 'pierre', seg=10); boule('FontVasque
 objs = K.objets()
 bpy.context.view_layer.update()
 A.nettoyer_encre()
-ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008, 'doux': 0.0, 'illustre': 0.011}[STYLE]))
-if ep: A.encrer(objs, ep=ep)
+ep = float(os.environ.get('NE_EP', {'toon': 0.028, 'peint': 0.014, 'aquarelle': 0.008, 'doux': 0.0, 'illustre': 0.008}[STYLE]))
+if STYLE == 'illustre':   # pas de trait autour de chaque tuile : le toit garde son seul contour
+    for o in objs:
+        if '_r1_' in o.name or '_r-1_' in o.name: o['ne_sans_encre'] = True
+inks = A.encrer(objs, ep=ep) if ep else []
+if STYLE == 'illustre':
+    # un trait brun sombre, tiré de la couleur de l'objet (plus foncé, un peu désaturé), pas rosé
+    def encre_ill(src):
+        b = src.get('ne_base') if src else None
+        name = 'DA_ill_encre_%s' % (b or 'x')
+        m = bpy.data.materials.get(name)
+        if m: return m
+        r_, g_, b_ = A.srgb(b) if b else (0.3, 0.3, 0.3)
+        lum = (r_ + g_ + b_) / 3
+        c = [max(0.0, (v * 0.6 + lum * 0.4) * 0.28) for v in (r_, g_, b_)]
+        c = [c[0] * 1.0, c[1] * 0.92, c[2] * 0.8]
+        m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+        out = nt.nodes.new('ShaderNodeOutputMaterial'); em = nt.nodes.new('ShaderNodeEmission'); em.inputs[0].default_value = (*c, 1)
+        nt.links.new(em.outputs[0], out.inputs[0]); m.use_backface_culling = True
+        return m
+    for ink in inks:
+        src_o = bpy.data.objects.get(ink.name[4:])
+        for i, sl in enumerate(ink.data.materials):
+            srcm = src_o.data.materials[i] if src_o and i < len(src_o.data.materials) else None
+            ink.data.materials[i] = encre_ill(srcm)
 sc = bpy.context.scene
 sun = bpy.data.objects['LGT_Soleil']; sun.data.color = {'toon': (1, 0.98, 0.94), 'peint': (1, 0.95, 0.86), 'aquarelle': (1, 0.93, 0.8), 'doux': (1, 0.94, 0.84), 'illustre': (1, 0.93, 0.82)}[STYLE]
 if DOUX:
