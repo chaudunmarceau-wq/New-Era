@@ -323,7 +323,7 @@ def activer(dossier=None):
     """Après cet appel, un ancien script (ne_atelier / ne_kit) produit des sprites illustrés :
     matières, blocs arrondis, arbres et buissons en touches, rendu filtré, sortie dans le dossier illustré."""
     if _ORIG: return
-    _ORIG.update(scene=A.scene, mat=A.mat, box=K.box, arbre=K.arbre, buisson=K.buisson, rv=K.rendre_vues, out=A.OUT)
+    _ORIG.update(scene=A.scene, mat=A.mat, box=K.box, arbre=K.arbre, buisson=K.buisson, rv=K.rendre_vues, out=A.OUT, toit=K.toit2pans)
     A.OUT = dossier or os.path.join(os.path.dirname(A.OUT), 'illustre')
     def scene_():
         cam, sun = _ORIG['scene']()
@@ -357,8 +357,16 @@ def activer(dossier=None):
     def rv_(cle, n_vues=2, k=3, pal=0, dossier=None, ombre_sol=False):
         return rendre_vues(cle, n_vues=n_vues, k=k, pal=pal, dossier=dossier or A.OUT)
     K.rendre_vues = rv_
+    def toit_(name, sx, sy, z, h, m, x=0, y=0, faite='Y', debord=0.12, ep=0.06, parent=None):
+        b = m.get('ne_base') or 'C8643C'
+        m2 = mat(name + '_2', _hex([v * 0.86 for v in _rgb(b)]))
+        mp = mat('pignon', 'E6DAC4', patine=True)
+        larg, prof = (sx, sy) if faite == 'Y' else (sy, sx)
+        rangs = max(4, min(12, int(math.hypot(larg / 2, h) / 0.17)))
+        toit(name, x, y, z, larg, prof, h, m, m2, mp, faite=faite, debord=debord, rangs=rangs, tuile=max(0.2, prof / 40))
+    K.toit2pans = toit_
 
 def desactiver():
     if not _ORIG: return
-    A.scene, A.mat, K.box, K.arbre, K.buisson, K.rendre_vues, A.OUT = (_ORIG[k] for k in ('scene', 'mat', 'box', 'arbre', 'buisson', 'rv', 'out'))
+    A.scene, A.mat, K.box, K.arbre, K.buisson, K.rendre_vues, A.OUT, K.toit2pans = (_ORIG[k] for k in ('scene', 'mat', 'box', 'arbre', 'buisson', 'rv', 'out', 'toit'))
     _ORIG.clear()
