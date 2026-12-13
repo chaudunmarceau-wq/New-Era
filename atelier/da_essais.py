@@ -432,9 +432,9 @@ if STYLE == 'doux':
     vt = os.environ.get('NE_VT', 'Standard')
     try:
         sc.view_settings.view_transform = vt
-        sc.view_settings.look = 'AgX - Punchy' if vt == 'AgX' else 'None'
+        sc.view_settings.look = os.environ.get('NE_LOOK') or ('AgX - Punchy' if vt == 'AgX' else 'None')
     except Exception: pass
-    if vt == 'Standard': sun.data.energy = 2.5; bg.inputs[1].default_value = 0.62
+    if vt == 'Standard': sun.data.energy = float(os.environ.get('NE_SOLEIL', 2.5)); bg.inputs[1].default_value = float(os.environ.get('NE_CIEL', 0.62))
 meta = A.rendre('da_' + STYLE, K.objets(), k=5, dossier=OUTD)
 bpy.ops.wm.save_mainfile()
 result_meta = meta
