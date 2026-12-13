@@ -82,8 +82,8 @@ def corps(qui):
 
 def bras():
     veste, peau = m('veste', '3A5584'), m('peau', 'FCD3B0')
-    membre('BrasD', 90, 120, 106, 95, 6.2, veste, dy=-0.2)
-    sph('MainD', 109, 86, 8.6, peau, dy=-0.4)
+    membre('BrasD', 91, 121, 113, 97, 6.2, veste, dy=-0.2)
+    sph('MainD', 118, 88, 8.2, peau, dy=-0.4)
 
 def filtre_perso():
     sc = bpy.context.scene
