@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v181</div>
+      <div class="menu-foot">Prototype · v182</div>
     </div>
   </div>
 
@@ -7337,24 +7337,17 @@ function needsStreet(def){ return !!SERVICED[def.kind]; }
 
 // De quel côté est la rue ? On rend la direction, dans l'ordre des façades :
 // 0 = sud-est, 1 = sud-ouest, 2 = nord-ouest, 3 = nord-est.
-function streetSide(u, v, n){
+function streetSide(u, v, n, t){
   const map = roadLaneMap();
   // (v180) une place pavée passe avant la rue : la façade regarde la place
   const pave = key => { const t = map.tiles.get(key); return !!(t && t.b && t.b.type === 'road_paved'); };
-  if(!n || n <= 1){
-    const ru = Math.round(u), rv = Math.round(v);
-    let pr = null;
-    for(let i=0;i<FACING.length;i++){
-      const d = FACING[i], key = (ru + d[0]) + ',' + (rv + d[1]);
-      if(!map.tiles.has(key)) continue;
-      if(pave(key)) return { dir:i, d };
-      if(!pr) pr = { dir:i, d };
-    }
-    return pr;
-  }
-  // grande emprise : une rue le long de n'importe quelle case du bord suffit ; le côté le plus pavé gagne
+  // (v182) un bâtiment dessiné sous deux vues seulement (façade vers +u ou +v) ne doit pas tourner
+  // sa façade vers -u ou -v : on verrait la porte du mauvais côté. Ces côtés-là ne servent qu'en dernier recours.
+  let deux = false;
+  try{ const df = t && (typeof t === 'string' ? CONFIG.buildings[t] : t); deux = !!(df && Atlas.VUES[df.kind] === 2); }catch(e){}
+  n = n || 1;
   const o = (n - 1) / 2;
-  let pr = null, best = null, bestN = 0;
+  let best = null, bestS = -1;
   for(let i=0;i<FACING.length;i++){
     const d = FACING[i];
     let nP = 0, any = false;
@@ -7364,10 +7357,11 @@ function streetSide(u, v, n){
       const key = cu + ',' + cv;
       if(map.tiles.has(key)){ any = true; if(pave(key)) nP++; }
     }
-    if(any && !pr) pr = { dir:i, d };
-    if(nP > bestN){ bestN = nP; best = { dir:i, d }; }
+    if(!any) continue;
+    const sc = (deux && i > 1 ? 0 : 1000) + nP;
+    if(sc > bestS){ bestS = sc; best = { dir:i, d }; }
   }
-  return best || pr;
+  return best;
 }
 
 function quotaFor(key){
@@ -8912,8 +8906,8 @@ function adoptGame(data, slot){
     if(game.buildings.some(b => gene(b.u, b.v)) || pl.some(p => gene(p[0], p[1]))) game.riviere = 1;
   }
   World.build(game.seed, game.buildings, game.cleared, game.planted);
-  if(!game.versPlace){
-    game.versPlace = 1;
+  if((game.versPlace | 0) < 2){
+    game.versPlace = 2;
     try{
       const paves = new Set(game.buildings.filter(b => b.type === 'road_paved').map(b => Math.round(b.u) + ',' + Math.round(b.v)));
       if(paves.size) game.buildings.forEach(b => {
@@ -8921,7 +8915,7 @@ function adoptGame(data, slot){
         const d = defOf(b); if(!d || d.kind === 'lampe' || d.kind === 'plant' || d.kind === 'sign') return;
         const n = fpB(b), touche = cellsFp(b.u, b.v, n).some(c => [[1,0],[-1,0],[0,1],[0,-1]].some(([a, e]) => paves.has((c.u + a) + ',' + (c.v + e))));
         if(!touche) return;
-        const st = streetSide(b.u, b.v, n); if(st) b.r = st.dir;
+        const st = streetSide(b.u, b.v, n, b.type); if(st) b.r = st.dir;
       });
     }catch(e){}
   }
@@ -9515,7 +9509,7 @@ const Services = {
       p.cases.forEach(([u, v]) => game.buildings.push(Object.assign({ id: game.nextId++, type, u, v, constructionEnd: null }, x)));
     } else {
       const b = Object.assign({ id: game.nextId++, type, u: p.u, v: p.v, constructionEnd: null }, x);
-      const st = streetSide(b.u, b.v, n); if(st) b.r = st.dir;
+      const st = streetSide(b.u, b.v, n, b.type); if(st) b.r = st.dir;
       game.buildings.push(b);
     }
     Housing.invalidate();
@@ -9549,7 +9543,7 @@ const Services = {
       World.clearDecor(u, v);
     });
     const b = Object.assign({ id: game.nextId++, type, u: p.u, v: p.v, constructionEnd: null }, extra || {});
-    const st = streetSide(b.u, b.v, n); if(st) b.r = st.dir;
+    const st = streetSide(b.u, b.v, n, b.type); if(st) b.r = st.dir;
     game.buildings.push(b);
     Housing.invalidate();
     return b;
@@ -11545,7 +11539,7 @@ const Agrandir = {
     b.type = k;
     // (les plans de l'ancienne maison ne vont pas forcément au nouveau bâtiment)
     ['wall', 'roof', 'shape', 'wallColor', 'roofColor', 'garden', 'solar', 'vegWall'].forEach(c => { delete b[c]; });
-    if(needsStreet(def)){ const r = (streetSide(b.u, b.v, fpOf(def)) || {}).dir | 0; if(r) b.r = r; else delete b.r; }
+    if(needsStreet(def)){ const r = (streetSide(b.u, b.v, fpOf(def), def) || {}).dir | 0; if(r) b.r = r; else delete b.r; }
     b.constructionEnd = fin;
     if(fin) b.duree = Math.max(1000, fin - maintenant); else delete b.duree;
     delete b.debut;
@@ -11670,7 +11664,7 @@ const Deplacer = {
     if(why){ UI.toast(why); Son.joue('refus'); return false; }
     const def = defOf(b);
     b.u = placement.u; b.v = placement.v;
-    if(needsStreet(def)){ const r = (streetSide(b.u, b.v, fpOf(def)) || {}).dir | 0; if(r) b.r = r; else delete b.r; }
+    if(needsStreet(def)){ const r = (streetSide(b.u, b.v, fpOf(def), def) || {}).dir | 0; if(r) b.r = r; else delete b.r; }
     game.buildings.push(b);
     Deplacer.b = null;
     cellsFp(b.u, b.v, fpOf(def)).forEach(c => World.clearDecor(c.u, c.v));
@@ -13811,7 +13805,7 @@ const Buildings = {
     game.buildings.push({
       id: game.nextId++, type: key,
       u: placement.u, v: placement.v,
-      r: (needsStreet(def) ? ((streetSide(placement.u, placement.v, fpOf(def)) || {}).dir | 0)
+      r: (needsStreet(def) ? ((streetSide(placement.u, placement.v, fpOf(def), def) || {}).dir | 0)
                            : ((placement.rot | 0) & 3)) || undefined,
       paid: placement.paid || undefined, tarif: placement.paid ? placement.tarif : undefined,
       dir: placement.dir == null ? undefined : (placement.dir & 3),
@@ -16693,7 +16687,7 @@ const Render = {
       else drawBuilding(o.s.x, o.s.y, cam.scale, {
         type:o.data.key, wall:o.data.wall, roof:o.data.roof, shape:o.data.shape,
         r: needsStreet(CONFIG.buildings[o.data.key] || {})
-             ? ((streetSide(o.data.u, o.data.v, fpOf(CONFIG.buildings[o.data.key])) || {}).dir | 0)
+             ? ((streetSide(o.data.u, o.data.v, fpOf(CONFIG.buildings[o.data.key]), CONFIG.buildings[o.data.key]) || {}).dir | 0)
              : ((o.data.rot | 0) & 3),
         constructionEnd:null
       }, true);
@@ -29998,21 +29992,23 @@ const VilleBase = {
       const sI = SUD || 1, XI = -(5 + Math.floor(rng() * 3)), DI = DL + 6;
       for(let i = DL + 1; i <= DI; i++) pose(XI, sI * i, 'road');
       pose(XI + 1, sI * DI, 'road'); pose(XI, sI * (DI + 1), 'road'); pose(XI + 1, sI * (DI + 1), 'road');
-      // la place pavée de la mairie, au coin de la rue de l'Église, du côté de la commune
-      for(let x = 1; x <= 3; x++) for(let d = 1; d <= 3; d++) if(okr(x, d)) routes.set(k(x, d), 'road_paved');
+      // la place pavée de la mairie, du côté de la commune, à côté de la rue de l'Église
+      for(let x = 3; x <= 5; x++) for(let d = 1; d <= 3; d++) if(okr(x, d)) routes.set(k(x, d), 'road_paved');
       const DMAXv = DLo + 2;
       const dedans = (x, d) => Math.abs(x) <= XF + 2 && d <= DMAXv && d >= (SUD ? -DMAXv : 1) && d !== 0;
       const libre = (x, d) => !routes.has(k(x, d)) && !bat.has(k(x, d)) && dedans(x, d) && okr(x, d);
       const libre2 = (x, d) => libre(x, d) && libre(x + 1, d) && libre(x, d + 1) && libre(x + 1, d + 1);
       const poser = (type, x, d, n) => { n = n || 1; for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) bat.set(k(x + i, d + j), i || j ? '+' : type); };
       const auBord = (x, d) => d === 1 || d === -1 || V4.some(([p, q]) => routes.has(k(x + p, d + q)));
-      // la mairie borde la place ; l'école est en face, de l'autre côté de la départementale
-      if(libre2(4, 1)) poser('mairie', 4, 1, 2);
-      if(SUD && libre2(1, -2)) poser('ecole', 1, -2, 2); else if(libre2(-3, 2)) poser('ecole', -3, 2, 2);
+      // (v182) la mairie, entre la rue de l'Église et la place : sa façade regarde la place.
+      // L'école de l'autre côté de la rue de l'Église, sa façade sur la départementale.
+      // Ces bâtiments n'ont que deux vues (façade vers +u ou +v) : ils restent du côté de la commune.
+      if(libre2(1, 1)) poser('mairie', 1, 1, 2);
+      if(libre2(-3, 1)) poser('ecole', -3, 1, 2); else if(libre2(-3, 2)) poser('ecole', -3, 2, 2);
       // quelques commerces de village, sur la Principale, près du centre
       const COM = ['boulangerie', 'cafe', 'pharmacie', 'boucherie', 'primeur'];
       const fronts = [];
-      for(let x = -7; x <= 7; x++) for(const d of cotes) if(libre(x, d)) fronts.push([x, d, Math.abs(x) + rng() * 3]);
+      for(let x = -9; x <= 9; x++) if(libre(x, 1)) fronts.push([x, 1, Math.abs(x) + rng() * 3]);
       fronts.sort((p, q) => p[2] - q[2]);
       for(let i = 0; i < COM.length && i < fronts.length; i++) poser(COM[i], fronts[i][0], fronts[i][1]);
       // les parcelles à bâtir : au bord d'une rue ; leur rang dit dans quel ordre on construit
@@ -30129,7 +30125,7 @@ const VilleBase = {
     }
     Housing.invalidate(); Power.invalidate();
     // chaque façade regarde sa rue
-    nouveaux.forEach(b => { const st = streetSide(b.u, b.v, fpB(b)); if(st) b.r = st.dir; });
+    nouveaux.forEach(b => { const st = streetSide(b.u, b.v, fpB(b), b.type); if(st) b.r = st.dir; });
     // et s'il manque encore du monde (une maison au bord de la route se vend moins bien), on complète
     let garde = 0;
     while(Housing.target() < this.CIBLE && reste.length && garde++ < 60){
