@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v186</div>
+      <div class="menu-foot">Prototype · v187</div>
     </div>
   </div>
 
@@ -9124,14 +9124,13 @@ const Budget = {
     const rend = Math.min(E.rendMax, E.rend0 + 0.20 * part);
     const achete = conso / rend, fuites = achete - conso;
     const station = A.some(m => m.assain), neuf = part >= 1;
-    const capSt = station ? A.filter(m => m.assain).reduce((n, m) => n + (m.capM3 ? Mesures.capOf(m) : 1e9), 0) : 0;
-    const traiteSt = Math.min(conso, capSt);
+    const tauxSt = Mesures.tauxStation(), traiteSt = station ? conso * tauxSt : 0;
     const achatC = achete * E.achat, assainC = traiteSt * E.assainStation;
     const entretienC = achete * (E.entretien + (E.entretienNeuf - E.entretien) * part);
     const autresC = A.reduce((n, m) => n + (m.coutEau || 0), 0);
     const cout = achatC + assainC + entretienC + autresC;
     const prix = this.prixEau(), gain = conso * prix;
-    return { hab, conso, menages, autres, rend, achete, fuites, fuite: 1 - rend, station, neuf, traiteSt, capSt, traite: conso > 0 ? traiteSt / conso : 1, brut: Math.max(0, conso - traiteSt), achatC, assainC, entretienC, autresC,
+    return { hab, conso, menages, autres, rend, achete, fuites, fuite: 1 - rend, station, neuf, traiteSt, traite: conso > 0 ? traiteSt / conso : 1, brut: Math.max(0, conso - traiteSt), achatC, assainC, entretienC, autresC,
              cout, gain, prix, coutHab: hab > 0 ? cout / hab : 0, regie: false };
   },
   // (v162) l'électricité : la commune tient la régie (comme l'eau). Elle achète au réseau national ce que
@@ -10248,7 +10247,9 @@ const Mesures = {
       cout: 65000 },
     { id: 'epuration', nuis: [15, 6], dom: 'eau', bat: true, ico: '🏭', nom: "Construire une station d'épuration",
       txt: "Les eaux usées de la commune (douches, éviers, toilettes) sont nettoyées avant de rejoindre la rivière, au lieu d'y partir telles quelles. Il faut une équipe pour la faire tourner, et ça sent un peu.",
-      cout: 500000, assain: true, capM3: 250, pollution: 2 },
+      assain: true, pollution: 2,
+      // (v187) un niveau coûte 100 000 € pour un village de 1 000 habitants, et plus quand la ville est plus grande
+      get cout(){ return Math.round(100 * Math.max(1, ((game && game.population) || 1000) / 1000) / 5) * 5000; } },
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
       txt: "Ce que paie chaque foyer pour les déchets, avec sa taxe foncière. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau taux s'applique le lendemain." },
@@ -10351,11 +10352,20 @@ const Mesures = {
   // (v159) la taille d'une installation : chaque agrandissement double sa capacité (autant de fois qu'on veut)
   AGRANDIR: 0.6,           // un agrandissement coûte 60 % du prix de la construction
   niveau(id){ const r = Budget.etat().mesures[id]; if(!r) return 0; let n = r.niveau || 0; if(r.agrandi && this.quand() >= r.agrandi.debut) n = r.agrandi.n; return n; },
+  NIV_STATION: 5, PAR_NIVEAU: 0.20,
+  tauxStation(plus){
+    const g = Budget.etat(), r = g.mesures.epuration;
+    // (une station d'avant la v187 traitait tout : elle est au niveau le plus haut)
+    if(!g.stationV){ g.stationV = 2; if(r){ r.niveau = this.NIV_STATION - 1; if(!(r.agrandi && r.agrandi.du)) delete r.agrandi; } }
+    return Math.min(1, (Math.min(this.NIV_STATION, this.niveau('epuration') + 1) + (plus || 0)) * this.PAR_NIVEAU);
+  },
+  coutAgrandir(m){ return m.assain ? m.cout : Math.round(m.cout * this.AGRANDIR); },
   capOf(m){ return (m.cap || m.capM3 || m.capKWh || 0) * Math.pow(2, this.niveau(m.id)); },
   agrandir(id){
     const m = this.de(id), r = Budget.etat().mesures[id];
     if(!m || !r || !this.prise(id) || (r.agrandi && this.quand() < r.agrandi.debut)) return;
-    const cout = Math.round(m.cout * this.AGRANDIR);
+    if(m.assain && this.niveau(id) + 1 >= this.NIV_STATION) return;
+    const cout = this.coutAgrandir(m);
     if(!Budget.peutFinancer(cout + this.du())){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(cout + this.du())); return; }
     r.niveau = this.niveau(id);
     r.agrandi = { n: r.niveau + 1, chantier: Jour.minuitApres(Date.now()), debut: Jour.minuitApres(Date.now()) + JOUR_MS, du: cout };
@@ -10409,6 +10419,7 @@ const Mesures = {
     if(!m || m.bientot || m.emprunt || m.taxe || m.tranches || this.votee(id)) return;
     if(m.requiert && !this.votee(m.requiert)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(`Il faut d'abord : ${this.de(m.requiert).nom}`); return; }
     const g = Budget.etat(), M1 = Jour.minuitApres(Date.now());
+    this.tauxStation();
     let fin = null;
     if(m.bat){
       // (v178) rien n'est payé tout de suite : le prix part de la caisse à minuit, et d'ici là on peut annuler
@@ -10771,9 +10782,9 @@ const Mesures = {
       if(m.rend && b.cout < a.cout - 1) effet.push(`coût de l'eau −${rond((1 - b.cout / a.cout) * 100)} %`);
     }
     if(m.coutJour) effet.push(m.bat ? `ensuite ${rond(m.coutJour)} € par jour (${m.cameras ? 'entretien, abonnement' : 'fonctionnement, entretien'})` : `coûte ${rond(m.coutJour)} € par jour`);
-    if(m.assain){ const E = Budget.EAU, W = Budget.eau(pris ? null : m.id);
-      effet.push(`traite ${Math.round(Math.min(W.conso, this.capOf(m)))} m³ d'eaux usées par jour, sur ${this.capOf(m)} m³ possibles${W.conso > this.capOf(m) ? ` : plein, ${Math.round(W.conso - this.capOf(m))} m³ partent sans traitement dans la rivière` : ''}`);
-      effet.push(`${E.assainStation.toFixed(2).replace('.', ',')} € le m³ traité`); }
+    if(m.assain){ const p = x => Math.round(x * 100) + ' %', n = pris ? this.niveau(m.id) + 1 : 1;
+      effet.push(pris ? `niveau ${n} sur ${this.NIV_STATION} : ${p(this.tauxStation())} des eaux usées traitées` : `${this.NIV_STATION} niveaux, ${p(this.PAR_NIVEAU)} des eaux usées traitées par niveau`);
+      effet.push(`${Budget.EAU.assainStation.toFixed(2).replace('.', ',')} € le m³ traité`); }
     if(m.capKWh){
       const El = Budget.elec(pris ? null : m.id), p = this.capOf(m), kwh = x => Math.round(x).toLocaleString('fr-FR') + ' kWh';
       effet.push(`produit ${kwh(p)} par jour${El.part[m.id] < p - 1 ? ` : ${kwh(El.part[m.id])} pour la ville, le reste vendu au réseau` : ''}`);
@@ -10804,6 +10815,10 @@ const Mesures = {
     const bout = pris && !m.bat ? (r.fin ? `<div class="attente tap stop" data-annuler="${m.id}">S'arrête demain<small>toucher pour la garder</small></div>`
                                          : `<div class="ok tap" data-annuler="${m.id}">✓ En vigueur<small>toucher pour l'arrêter</small></div>`)
       : pris && r.agrandi && r.agrandi.du ? `<div class="attente tap" data-annuler="${m.id}">Agrandissement décidé · ${eur(r.agrandi.du)} payés à minuit<small>toucher pour annuler (jusqu'à minuit)</small></div>`
+      : pris && m.assain ? (r.agrandi && this.quand() < r.agrandi.debut
+          ? `<div class="attente">Niveau ${r.agrandi.n + 1} : ${Date.now() >= r.agrandi.chantier ? 'en chantier, prêt demain' : 'chantier demain, prêt après-demain'}</div>`
+          : this.niveau(m.id) + 1 >= this.NIV_STATION ? '<div class="ok">✓ Niveau maximum</div>'
+          : `<div class="go${Budget.peutFinancer(this.coutAgrandir(m) + this.du()) ? '' : ' off'}" data-agrandir="${m.id}">Niveau ${this.niveau(m.id) + 2} : ${Math.round(this.tauxStation(1) * 100)} % traités · ${eur(this.coutAgrandir(m))}</div>`)
       : pris && (m.cap || m.capM3 || m.capKWh) ? (r.agrandi && this.quand() < r.agrandi.debut
           ? `<div class="attente">Agrandissement : ${Date.now() >= r.agrandi.chantier ? 'en chantier, deux fois plus grand demain' : 'chantier demain, deux fois plus grand après-demain'}</div>`
           : `<div class="ok" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">✓ En service${this.niveau(m.id) ? ` · taille ×${Math.pow(2, this.niveau(m.id))}` : ''}<span class="go${Budget.peutFinancer(Math.round(m.cout * this.AGRANDIR) + this.du()) ? '' : ' off'}" data-agrandir="${m.id}" style="margin:0 0 0 auto;padding:6px 12px">Agrandir ×2 · ${eur(Math.round(m.cout * this.AGRANDIR))}</span></div>`)
