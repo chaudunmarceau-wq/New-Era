@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v183</div>
+      <div class="menu-foot">Prototype · v184</div>
     </div>
   </div>
 
@@ -9193,6 +9193,7 @@ const Budget = {
     if(!this._pm || this._pm.k !== k) this._pm = { k, v: Math.round(Housing.summary().capacite * 1.5) };
     return Math.max(this._pm.v, 1);
   },
+  FIDELES: 1000,
   tendance(){ const s = this.satisfaction(); return s < 50 ? -(50 - s) / 50 * 0.03 : s > 70 ? (s - 70) / 30 * 0.03 : 0; },
   evoluer(){
     const p0 = game.population || 0, max = this.popMax(), t = this.tendance();
@@ -9200,7 +9201,8 @@ const Budget = {
     if(t < 0) p = Math.floor(p0 * (1 + t));
     else if(t > 0) p = Math.min(max, Math.ceil(p0 * (1 + t)));
     p = Math.min(p, max);
-    game.population = Math.max(0, p);
+    // (v184) mille habitants sont fidèles au village : ils ne partent jamais
+    game.population = Math.max(p, Math.min(p0, this.FIDELES));
     return game.population - p0;
   },
   satisfaction(){ return Math.max(0, Math.min(100, Math.round((this.etat().satisf || 42) - this.nuisances()))); },
@@ -9750,6 +9752,30 @@ const Calme = {
 // d'aménagement, mais il serre les maisons et ne plante rien) ou par la commune
 // (elle achète et aménage, revend les terrains à la fin, et choisit : des
 // jardins, des arbres, quelques logements pour les jeunes).
+// (v184) La trame : le plan d'ensemble de la ville, connu d'avance et ouvert peu à peu, comme l'ont été
+// ceux de Strasbourg (la Neustadt autour de la vieille ville) et de Paris (les boulevards d'Haussmann) :
+// des îlots réguliers bordés de façades avec leurs cours au milieu, des avenues qui prolongent les rues du
+// centre, un boulevard qui fait le tour, des places aux carrefours, et des faubourgs le long de la route.
+// x le long de la départementale, d en s'en éloignant (les mêmes repères que le village).
+const Trame = {
+  X: [0, 8, 17, 26, 35, 44, 53, 62, 71, 80, 89, 98, 107, 116, 125],
+  D: [7, 13, 20, 27, 34, 41, 48, 55, 62, 69, 76, 83, 90],
+  AVX: [0, 35, 71, 107], AVD: [20, 41, 62],                       // avenues et boulevards : rues avec trottoirs
+  PLACES: ['17,20', '35,7', '26,34', '53,20', '71,7', '44,41', '8,48'],
+  surX(x){ return this.X.indexOf(Math.abs(x)) >= 0; },
+  surD(d){ return this.D.indexOf(Math.abs(d)) >= 0; },
+  avenue(x, d){ return (this.AVX.indexOf(Math.abs(x)) >= 0) || (this.AVD.indexOf(Math.abs(d)) >= 0); },
+  // certains petits tronçons n'existent pas : les îlots se rejoignent, les rues finissent en T, et la ville
+  // garde l'irrégularité d'une ville européenne (jamais dans le vieux bourg ni sur les avenues)
+  absent(t){
+    const mx = Math.abs(t.x0 + t.x1) / 2, md = Math.abs(t.d0 + t.d1) / 2;
+    if((mx <= 17 && md <= 13) || this.avenue(t.x0 === t.x1 ? t.x0 : 1, t.d0 === t.d1 ? t.d0 : 1)) return false;
+    const h = Math.sin((t.x0 + t.x1) * 12.9898 + (t.d0 + t.d1) * 78.233 + 4.7) * 43758.5453;
+    return h - Math.floor(h) < 0.36;
+  },
+  // la ville s'allonge plus vite le long de la départementale qu'elle ne s'élargit
+  rang(x, d){ return Math.hypot(x / 1.5, d); }
+};
 const Quartier = {
   NOMS: ['les Tilleuls', 'le Moulin', 'les Prés', 'la Croix', 'les Vergers', 'le Ried', 'les Saules', 'la Fontaine', 'les Lilas', 'le Château', 'les Peupliers', 'la Gare'],
   JOURS: 2,
@@ -9766,100 +9792,119 @@ const Quartier = {
     const j = Math.round((Jour.minuitAvant(t) - Jour.minuitAvant(Date.now())) / JOUR_MS);
     return j <= 0 ? "aujourd'hui" : j === 1 ? 'demain matin' : `dans ${j} jours`;
   },
-  // le plan d'un agrandissement de n maisons, sans rien poser : toujours en
-  // périphérie, l'anneau extérieur d'abord, puis de nouvelles rues vers l'extérieur
+  // (v184) le plan d'un agrandissement de n logements, sans rien poser : on bâtit d'abord les parcelles
+  // libres au bord des rues, puis on ouvre la rue suivante de la trame, de proche en proche autour du centre
   plan(mode, n){
-    const M = this.MODES[mode], S = CONFIG.mapSize, C = game.centre || world.spawn;
-    const k = (u, v) => u + ',' + v, V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    const pris = new Set(), routes = new Set(), nouvR = new Set(), ordreR = [];
-    const SECT = 16, secMax = new Array(SECT).fill(0);
-    const secteur = (u, v) => Math.floor(((Math.atan2(v - C.v, u - C.u) + Math.PI) / (2 * Math.PI)) * SECT) % SECT;
+    const M = this.MODES[mode], S = CONFIG.mapSize;
+    const hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || S / 2);
+    const k = (x, d) => x + ',' + d, V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const pris = new Set(), rues = new Set(), paves = new Set(), ordreR = [];
     game.buildings.forEach(b => {
-      cellsFp(b.u, b.v, fpB(b)).forEach(c => pris.add(k(c.u, c.v)));
-      const d = defOf(b);
-      if(d.kind === 'road'){ routes.add(k(Math.round(b.u), Math.round(b.v))); return; }
-      if(d.kind === 'grid' || d.kind === 'lampe') return;
-      const s2 = secteur(b.u, b.v); secMax[s2] = Math.max(secMax[s2], Math.hypot(b.u - C.u, b.v - C.v));
+      const df = defOf(b);
+      if(df.kind === 'road'){ (b.type === 'road_paved' ? paves : rues).add(k(Math.round(b.u) - u0, Math.round(b.v) - hv)); return; }
+      if(df.kind === 'grid' || df.kind === 'lampe') return;
+      cellsFp(b.u, b.v, fpB(b)).forEach(c => pris.add(k(c.u - u0, c.v - hv)));
     });
-    const hv = world.highway.pts[0].v;
-    const libre = (u, v) => u > 3 && v > 3 && u < S - 3 && v < S - 3 && !pris.has(k(u, v)) && !inRiver(u, v) && !onHighway(u, v) && Math.abs(v - hv) > 2;
-    const estRoute = (u, v) => routes.has(k(u, v)) || nouvR.has(k(u, v));
+    const plante = new Set((game.planted || []).map(e => { const [u, v] = String(e).split('|')[0].split(',').map(Number); return k(Math.round(u) - u0, Math.round(v) - hv); }));
+    const R = world.river;
+    const sol = (x, d) => { const u = u0 + x, v = hv + d; return u > 3 && v > 3 && u < S - 3 && v < S - 3 && !onHighway(u, v) && !(R && World.distToRiver(R, u, v) < R.halfWidth * 1.3 + 1.6); };
+    const libre = (x, d) => !pris.has(k(x, d)) && !rues.has(k(x, d)) && !paves.has(k(x, d)) && sol(x, d);
+    const rue = (x, d) => rues.has(k(x, d)) || onHighway(u0 + x, hv + d);
     const rng = makeRng(((game.seed || 1) * 7919 + this.liste().length * 104729) >>> 0);
     const maisons = [], arbres = [];
-    let nImm = 0, garde = 0;
     const capa = t => (CONFIG.buildings[t] || {}).capacity || 0;
-    // une case libre au bord d'une rue, sur le pourtour de la ville
-    const bordure = () => {
-      const L = [];
-      const vu = new Set();
-      const voir = (ru, rv) => V4.forEach(([a, b]) => {
-        const u = ru + a, v = rv + b, kk = k(u, v);
-        // (le bout d'une impasse reste libre : la rue pourra s'y prolonger)
-        if(estRoute(ru - a, rv - b) && V4.filter(([p, q]) => estRoute(ru + p, rv + q)).length === 1) return;
-        if(vu.has(kk)) return; vu.add(kk);
-        if(!libre(u, v) || estRoute(u, v)) return;
-        const d = Math.hypot(u - C.u, v - C.v), sc = secteur(u, v);
-        if(d < secMax[sc] - 2.5) return;                          // (pas dans les jardins du bourg)
-        L.push({ u, v, d });
-      });
-      routes.forEach(kk => { const [u, v] = kk.split(',').map(Number); voir(u, v); });
-      nouvR.forEach(kk => { const [u, v] = kk.split(',').map(Number); voir(u, v); });
-      L.sort((a, b) => a.d - b.d);
-      return L;
-    };
-    // une nouvelle rue, vers l'extérieur, du côté où la ville est la moins étendue
-    const okRue = (x, y, px, py) => libre(x, y) && !estRoute(x, y)
-      && V4.every(([p, q]) => { const nx = x + p, ny = y + q; return (nx === px && ny === py) || !estRoute(nx, ny); });
-    const nouvelleRue = () => {
-      const ordreS = [...Array(SECT).keys()].sort((a, b) => secMax[a] - secMax[b]);
-      for(const sc of ordreS){
-        const cands = [];
-        [...routes, ...nouvR].forEach(kk => {
-          const [u, v] = kk.split(',').map(Number);
-          if(secteur(u, v) !== sc) return;
-          V4.forEach(([a, b]) => {
-            if((u - C.u) * a + (v - C.v) * b <= 0) return;
-            const x = u + a, y = v + b;
-            if(!okRue(x, y, u, v)) return;
-            if(!libre(x + b, y + a) && !libre(x - b, y - a)) return;
-            cands.push({ u, v, a, b, d: Math.hypot(u - C.u, v - C.v) });
-          });
-        });
-        if(!cands.length) continue;
-        cands.sort((p, q) => q.d - p.d);
-        const A = cands[Math.floor(rng() * Math.min(3, cands.length))];
-        let x = A.u, y = A.v, faits = 0;
-        const L = 6 + Math.floor(rng() * 3);
-        for(let i = 0; i < L; i++){
-          const nx = x + A.a, ny = y + A.b;
-          if(!okRue(nx, ny, x, y)) break;
-          nouvR.add(k(nx, ny)); ordreR.push([nx, ny]); x = nx; y = ny; faits++;
-          // une petite rue de chaque côté, de temps en temps
-          if(i % M.pas === M.pas - 1) [[A.b, A.a], [-A.b, -A.a]].forEach(([p, q]) => {
-            let cx = x, cy = y;
-            for(let j = 0; j < 3; j++){ const ex = cx + p, ey = cy + q; if(!okRue(ex, ey, cx, cy)) break; nouvR.add(k(ex, ey)); ordreR.push([ex, ey]); cx = ex; cy = ey; }
-          });
-        }
-        if(faits >= 3){ secMax[sc] += 3; return true; }
+    // les tronçons de la trame, d'un carrefour au suivant
+    const signe = L => [...L.filter(z => z).map(z => -z).reverse(), ...L];
+    const XS = signe(Trame.X), DS = signe([0, ...Trame.D]), troncons = [];
+    XS.forEach(x => { for(let i = 0; i + 1 < DS.length; i++) troncons.push({ x0: x, d0: DS[i], x1: x, d1: DS[i + 1] }); });
+    DS.forEach(d => { if(d) for(let i = 0; i + 1 < XS.length; i++) troncons.push({ x0: XS[i], d0: d, x1: XS[i + 1], d1: d }); });
+    troncons.forEach(t => {
+      t.rang = Trame.rang((t.x0 + t.x1) / 2, (t.d0 + t.d1) / 2) - (Trame.avenue(t.x0 === t.x1 ? t.x0 : 1, t.d0 === t.d1 ? t.d0 : 1) ? 1.5 : 0);
+      t.dx = Math.sign(t.x1 - t.x0); t.dd = Math.sign(t.d1 - t.d0);
+      t.n = Math.abs(t.x1 - t.x0) + Math.abs(t.d1 - t.d0);
+    });
+    for(let i = troncons.length - 1; i >= 0; i--) if(Trame.absent(troncons[i])) troncons.splice(i, 1);
+    troncons.sort((p, q) => p.rang - q.rang);
+    const reserve = new Set();                                    // les cases gardées pour les rues à venir
+    troncons.forEach(t => { for(let i = 0; i <= t.n; i++) reserve.add(k(t.x0 + t.dx * i, t.d0 + t.dd * i)); });
+    // un tronçon peut s'ouvrir s'il touche déjà une rue et si rien ne le barre
+    const ouvrable = t => {
+      if(t.fait) return false;
+      if(!rue(t.x0, t.d0) && !rue(t.x1, t.d1)) return false;
+      let neuf = 0;
+      for(let i = 0; i <= t.n; i++){
+        const x = t.x0 + t.dx * i, d = t.d0 + t.dd * i;
+        if(rue(x, d)) continue;
+        if(!libre(x, d)) return false;
+        neuf++;
+        // (jamais deux rues collées côte à côte)
+        if(i > 1 && i < t.n - 1 && (rue(x + t.dd, d + t.dx) || rue(x - t.dd, d - t.dx))) return false;
       }
-      return false;
+      if(!neuf){ t.fait = true; return false; }
+      return true;
     };
-    while(maisons.length < n && garde++ < 40){
-      const L = bordure();
-      if(!L.length){ if(!nouvelleRue()) break; continue; }
+    const ouvrir = t => {
+      t.fait = true;
+      const type = Trame.avenue(t.dx ? 1 : t.x0, t.dd ? 1 : t.d0) ? 'road_ville' : 'road';
+      for(let i = 0; i <= t.n; i++){
+        const x = t.x0 + t.dx * i, d = t.d0 + t.dd * i;
+        if(rue(x, d)) continue;
+        rues.add(k(x, d)); ordreR.push([u0 + x, hv + d, type]);
+      }
+      // une place pavée à certains carrefours, dans l'angle tourné vers l'extérieur
+      [[t.x0, t.d0], [t.x1, t.d1]].forEach(([x, d]) => {
+        if(Trame.PLACES.indexOf(Math.abs(x) + ',' + Math.abs(d)) < 0) return;
+        if(V4.filter(([p, q]) => rue(x + p, d + q)).length < 3) return;       // (un vrai carrefour, pas un bout de rue)
+        const sx = Math.sign(x) || 1, sd = Math.sign(d) || 1, C = [];
+        for(let i = 1; i <= 3; i++) for(let j = 1; j <= 3; j++) C.push([x + sx * i, d + sd * j]);
+        if(!C.every(([p, q]) => libre(p, q))) return;
+        C.forEach(([p, q]) => { paves.add(k(p, q)); ordreR.push([u0 + p, hv + q, 'road_paved']); });
+      });
+    };
+    // les parcelles libres au bord d'une rue (ou d'une place), de la plus proche du centre à la plus lointaine
+    const parcelles = () => {
+      const L = [], vu = new Set();
+      const voir = (x, d) => V4.forEach(([a, b]) => {
+        const p = x + a, q = d + b, kk = k(p, q);
+        if(vu.has(kk)) return; vu.add(kk);
+        if(!libre(p, q) || plante.has(kk)) return;
+        if(reserve.has(kk)) return;                                  // (une rue de la trame passera là)
+        if(Math.abs(p) < 17 && Math.abs(q) < 7) return;              // (pas dans les jardins du vieux bourg)
+        L.push({ x: p, d: q, rang: Trame.rang(p, q) - (Math.abs(q) === 1 ? 2 : 0) });
+      });
+      rues.forEach(kk => { const [x, d] = kk.split(',').map(Number); voir(x, d); });
+      paves.forEach(kk => { const [x, d] = kk.split(',').map(Number); voir(x, d); });
+      for(let x = -S; x <= S; x++) if(onHighway(u0 + x, hv)) voir(x, 0);
+      return L.sort((p, q) => p.rang - q.rang);
+    };
+    // plus la ville est grande, plus on bâtit haut au bord des avenues et des places
+    const pop = game.population || 1000;
+    const part = pop < 2000 ? 0.12 : pop < 5000 ? 0.4 : pop < 10000 ? 0.65 : 0.85;
+    const maxImm = Math.max(1, Math.round(n * (pop < 2000 ? 0.08 : pop < 5000 ? 0.2 : pop < 10000 ? 0.35 : 0.5)));
+    let nImm = 0, garde = 0;
+    while(maisons.length < n && garde++ < 400){
+      const T = troncons.find(ouvrable), L = parcelles();
+      if(!T && !L.length) break;
+      if(T && (!L.length || L[0].rang > T.rang + 1)){ ouvrir(T); continue; }
       for(const c of L){
         if(maisons.length >= n) break;
-        if(pris.has(k(c.u, c.v))) continue;
-        pris.add(k(c.u, c.v));
-        if(M.jardin && rng() < M.jardin){ arbres.push([c.u, c.v]); continue; }
+        if(T && c.rang > T.rang + 1) break;
+        pris.add(k(c.x, c.d));
+        const u = u0 + c.x, v = hv + c.d;
+        if(M.jardin && rng() < M.jardin){ arbres.push([u, v]); continue; }
+        const bord = V4.filter(([p, q]) => rue(c.x + p, c.d + q) || paves.has(k(c.x + p, c.d + q)));
+        const noble = Math.abs(c.d) === 1 || bord.some(([p, q]) => paves.has(k(c.x + p, c.d + q)) || Trame.avenue(q ? 1 : c.x + p, p ? 1 : c.d + q));
         let t;
-        if(mode === 'promoteur') t = rng() < 0.6 ? 'house' : 'fr_plate';
-        else if(nImm < Math.max(1, Math.floor(n / 12)) && rng() < 0.15){ t = 'immeuble_2'; nImm++; }
-        else { const r = rng(); t = r < 0.5 ? 'house' : r < 0.8 ? 'fr_plate' : 'fr_colombage'; }
-        let r = 0;
-        for(let fi = 0; fi < FACING.length; fi++){ const [p, q] = FACING[fi]; if(estRoute(c.u + p, c.v + q)){ r = fi; break; } }
-        maisons.push({ t, u: c.u, v: c.v, r });
-        const sc = secteur(c.u, c.v); secMax[sc] = Math.max(secMax[sc], c.d);
+        if(noble && nImm < maxImm && rng() < part){ t = pop > 3500 && rng() < 0.45 ? 'immeuble_3' : 'immeuble_2'; nImm++; }
+        else { const r = rng(); t = mode === 'promoteur' ? (r < 0.6 ? 'house' : 'fr_plate') : r < 0.5 ? 'house' : r < 0.8 ? 'fr_plate' : 'fr_colombage'; }
+        // la façade regarde la place, sinon l'avenue, sinon la rue
+        let r = 0, best = -1;
+        FACING.forEach(([p, q], fi) => {
+          const x = c.x + p, d = c.d + q;
+          const pt = paves.has(k(x, d)) ? 3 : !rue(x, d) ? -1 : d === 0 || Trame.avenue(q ? 1 : x, p ? 1 : d) ? 2 : 1;
+          if(pt > best){ best = pt; r = fi; }
+        });
+        maisons.push({ t, u, v, r });
       }
     }
     const hab = maisons.reduce((s2, m) => s2 + capa(m.t), 0);
@@ -9885,7 +9930,7 @@ const Quartier = {
     const nom = this.NOMS[this.liste().length % this.NOMS.length];
     const cases = [];
     const dc = Jour.minuitApres(Date.now());
-    P.routes.forEach(([u, v]) => { game.buildings.push({ id: game.nextId++, type: 'road', u, v, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(u + ',' + v); });
+    P.routes.forEach(([u, v, t]) => { game.buildings.push({ id: game.nextId++, type: t || 'road', u, v, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(u + ',' + v); });
     P.maisons.forEach(m => { game.buildings.push({ id: game.nextId++, type: m.t, u: m.u, v: m.v, r: m.r, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(m.u + ',' + m.v); });
     const coupe = new Set(game.cleared || []);
     cases.forEach(c => coupe.add(c));
@@ -29992,18 +30037,19 @@ const VilleBase = {
       // les rues de derrière
       for(const sg2 of cotes) for(let x = -XF; x <= XF; x++) pose(x, sg2 * DL, 'road');
       // le lotissement en boucle (rue des Tilleuls), derrière la rue des Vergers
-      const XL0 = 2 + Math.floor(rng() * 3), XL1 = XL0 + 9, DLo = DL + 6;
+      // (v184) calé sur la trame : c'est le premier îlot de la ville à venir
+      const XL0 = rng() < 0.5 ? 0 : 8, XL1 = XL0 ? 17 : 8, DLo = DL + 6;
       for(let i = DL + 1; i <= DLo; i++){ pose(XL0, i, 'road'); pose(XL1, i, 'road'); }
       for(let x = XL0; x <= XL1; x++) pose(x, DLo, 'road');
       // l'impasse (rue des Roseaux), avec sa raquette, de l'autre côté
-      const sI = SUD || 1, XI = -(5 + Math.floor(rng() * 3)), DI = DL + 6;
+      const sI = SUD || 1, XI = -8, DI = DL + 6;
       for(let i = DL + 1; i <= DI; i++) pose(XI, sI * i, 'road');
       pose(XI + 1, sI * DI, 'road'); pose(XI, sI * (DI + 1), 'road'); pose(XI + 1, sI * (DI + 1), 'road');
       // la place pavée de la mairie, au coin de la rue de l'Église, du côté de la commune
       for(let x = 1; x <= 3; x++) for(let d = 1; d <= 3; d++) if(okr(x, d)) routes.set(k(x, d), 'road_paved');
       const DMAXv = DLo + 2;
       const dedans = (x, d) => Math.abs(x) <= XF + 2 && d <= DMAXv && d >= (SUD ? -DMAXv : 1) && d !== 0;
-      const libre = (x, d) => !routes.has(k(x, d)) && !bat.has(k(x, d)) && dedans(x, d) && okr(x, d);
+      const libre = (x, d) => !routes.has(k(x, d)) && !bat.has(k(x, d)) && !Trame.surX(x) && !Trame.surD(d) && dedans(x, d) && okr(x, d);
       const libre2 = (x, d) => libre(x, d) && libre(x + 1, d) && libre(x, d + 1) && libre(x + 1, d + 1);
       const poser = (type, x, d, n) => { n = n || 1; for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) bat.set(k(x + i, d + j), i || j ? '+' : type); };
       const auBord = (x, d) => d === 1 || d === -1 || V4.some(([p, q]) => routes.has(k(x + p, d + q)));
