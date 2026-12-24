@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v185</div>
+      <div class="menu-foot">Prototype · v186</div>
     </div>
   </div>
 
@@ -9102,7 +9102,7 @@ const Budget = {
   // (v155) l'eau, en m³ par jour, avec des valeurs proches du réel :
   //  - un habitant consomme 148 litres par jour (moyenne française) ; une école, un commerce, la mairie ont leur part ;
   //  - on achète à l'intercommunalité toute l'eau qui entre dans le réseau, fuites comprises (rendement de départ : 70 %) ;
-  //  - les eaux usées (autant que l'eau consommée) sont traitées par l'intercommunalité, ou par notre station ;
+  //  - (v186) les eaux usées (autant que l'eau consommée) partent dans la rivière sans traitement, sauf celles que traite notre station ;
   //  - le réseau s'entretient au m³ qui y passe ; un réseau neuf coûte bien moins (plus de casses à réparer).
   EAU: { lHab: 0.148, rend0: 0.70, rendMax: 0.92, achat: 1.20, assainInterco: 1.90, assainStation: 0.80, entretien: 0.46, entretienNeuf: 0.25 },
   AUTRES_EAU: { shop: 0.6, mairie: 0.4, civic: 0.3, ecole: 1.5 },
@@ -9120,17 +9120,18 @@ const Budget = {
     const A = this.actives(extra), E = this.EAU;
     const f = Math.max(0.5, 1 + A.reduce((n, m) => n + (m.conso || 0), 0));
     const menages = hab * E.lHab * f, autres = this.autresEau() * f, conso = menages + autres;
-    const rend = Math.min(E.rendMax, E.rend0 + A.reduce((n, m) => n + (m.rend || 0), 0));
+    const tr = Reseau.faites() + (extra === 'reseau' ? 1 : 0), part = Math.min(1, tr / Reseau.N);
+    const rend = Math.min(E.rendMax, E.rend0 + 0.20 * part);
     const achete = conso / rend, fuites = achete - conso;
-    const station = A.some(m => m.assain), neuf = A.some(m => m.renove);
+    const station = A.some(m => m.assain), neuf = part >= 1;
     const capSt = station ? A.filter(m => m.assain).reduce((n, m) => n + (m.capM3 ? Mesures.capOf(m) : 1e9), 0) : 0;
     const traiteSt = Math.min(conso, capSt);
-    const achatC = achete * E.achat, assainC = traiteSt * E.assainStation + (conso - traiteSt) * E.assainInterco;
-    const entretienC = achete * (neuf ? E.entretienNeuf : E.entretien);
+    const achatC = achete * E.achat, assainC = traiteSt * E.assainStation;
+    const entretienC = achete * (E.entretien + (E.entretienNeuf - E.entretien) * part);
     const autresC = A.reduce((n, m) => n + (m.coutEau || 0), 0);
     const cout = achatC + assainC + entretienC + autresC;
     const prix = this.prixEau(), gain = conso * prix;
-    return { hab, conso, menages, autres, rend, achete, fuites, fuite: 1 - rend, station, neuf, traiteSt, capSt, achatC, assainC, entretienC, autresC,
+    return { hab, conso, menages, autres, rend, achete, fuites, fuite: 1 - rend, station, neuf, traiteSt, capSt, traite: conso > 0 ? traiteSt / conso : 1, brut: Math.max(0, conso - traiteSt), achatC, assainC, entretienC, autresC,
              cout, gain, prix, coutHab: hab > 0 ? cout / hab : 0, regie: false };
   },
   // (v162) l'électricité : la commune tient la régie (comme l'eau). Elle achète au réseau national ce que
@@ -9278,6 +9279,180 @@ const Budget = {
   }
 };
 
+// ------------------------------------- Le réseau d'eau, en dix tranches (v186) --
+const Reseau = {
+  N: 10, COUT: 65000,
+  etat(){
+    const g = Budget.etat(), t = g.tuyaux || (g.tuyaux = { n: 0 });
+    // (une partie d'avant : le réseau rénové d'un coup compte pour les dix tranches)
+    const v = g.mesures.reseau;
+    if(v){ if(!v.du) t.n = this.N; delete g.mesures.reseau; }
+    return t;
+  },
+  faites(){ return this.etat().n || 0; },
+  // les rues dans l'ordre des travaux : rue par rue, de la plus proche du centre à la plus lointaine
+  ordre(){
+    const t = this.etat(); if(t.ordre && t.ordre.length) return t.ordre;
+    const c = Services.centre(), C = new Set(), hv = Math.round(world.highway.pts[0].v);
+    game.buildings.forEach(b => { if(isRoad(b) && b.type !== 'road_paved' && !b.constructionEnd) C.add(Math.round(b.u) + ',' + Math.round(b.v)); });
+    const us = [...C].map(k => +k.split(',')[0]);
+    if(us.length) for(let u = Math.min(...us); u <= Math.max(...us); u++) if(onHighway(u, hv)) C.add(u + ',' + hv);
+    const rues = [];
+    const suivre = (du, dv) => C.forEach(k => {
+      const [u, v] = k.split(',').map(Number);
+      if(C.has((u - du) + ',' + (v - dv))) return;
+      const L = []; for(let i = 0; C.has((u + du * i) + ',' + (v + dv * i)); i++) L.push([u + du * i, v + dv * i]);
+      if(L.length > 2) rues.push(L);
+    });
+    suivre(1, 0); suivre(0, 1);
+    const d = p => Math.hypot(p[0] - c.u, p[1] - c.v);
+    rues.forEach(L => { if(d(L[L.length - 1]) < d(L[0])) L.reverse(); });
+    rues.sort((a, b) => Math.min(...a.map(d)) - Math.min(...b.map(d)));
+    const vu = new Set(), O = [];
+    rues.forEach(L => L.forEach(p => { const k = p.join(','); if(!vu.has(k)){ vu.add(k); O.push(k); } }));
+    C.forEach(k => { if(!vu.has(k)) O.push(k); });
+    return O;
+  },
+  cases(n){ const O = this.ordre(), a = Math.floor(O.length * n / this.N), b = Math.floor(O.length * (n + 1) / this.N); return O.slice(a, b).map(k => k.split(',').map(Number)); },
+  lancer(){
+    const t = this.etat();
+    if(t.cours || t.n >= this.N) return;
+    const du = this.COUT + Mesures.du();
+    if(!Budget.peutFinancer(du)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(du)); return; }
+    if(!t.ordre) t.ordre = this.ordre();
+    const M1 = Jour.minuitApres(Date.now());
+    t.cours = { du: this.COUT, chantier: M1, debut: M1 + JOUR_MS };
+    if(typeof Son !== 'undefined') Son.joue('pose');
+    UI.toast(`🚧 Tranche ${t.n + 1} sur ${this.N} décidée. ${fmtMoneyShort(this.COUT)} payés à minuit, chantier demain. Tu peux encore annuler aujourd'hui.`);
+    SaveSystem.saveCurrent(); UI.refreshHud(); Mesures.rendre();
+  },
+  annuler(){
+    const t = this.etat(); if(!t.cours || !t.cours.du) return;
+    delete t.cours; UI.toast("🚧 Tranche annulée, rien n'est payé.");
+    if(typeof Son !== 'undefined') Son.joue('clic');
+    SaveSystem.saveCurrent(); UI.refreshHud(); Mesures.rendre();
+  },
+  nuit(M){
+    const t = this.etat(), c = t.cours, out = []; if(!c) return out;
+    if(c.du){
+      if(Budget.peutFinancer(c.du)){ Budget.financer(c.du); out.push(["🚧 Réseau d'eau", `tranche ${t.n + 1} : ${fmtMoneyShort(c.du)} payés · chantier aujourd'hui`]); delete c.du; }
+      else { delete t.cours; out.push(["🚧 Réseau d'eau", 'tranche abandonnée : la caisse ne suffit plus']); return out; }
+    }
+    if(c.debut <= M + 60000){
+      t.n++; delete t.cours;
+      if(t.n >= this.N){ const g = Budget.etat(); g.satisf = Math.min(100, (g.satisf || 42) + 1); }
+      out.push(["🚧 Réseau d'eau", t.n >= this.N ? 'tout le réseau est neuf' : `tranche ${t.n} sur ${this.N} terminée, rendement ${Math.round(Budget.eau().rend * 100)} %`]);
+    }
+    return out;
+  },
+  enChantier(){ const c = this.etat().cours; return !!c && !c.du && Date.now() >= c.chantier; },
+  voir(){ const L = this.cases(this.faites()); if(L.length){ const p = L[Math.floor(L.length / 2)]; Camera.volVers(p[0], p[1], Math.min(CONFIG.maxZoom, 1.5), 1200); } },
+  carte(m){
+    const t = this.etat(), n = t.n || 0, c = t.cours, W = Budget.eau(), eur = x => Math.round(x).toLocaleString('fr-FR') + ' €';
+    const seg = Array.from({ length: this.N }, (_, i) => `<span style="flex:1;height:10px;border-radius:4px;background:${i < n ? '#2F9D5C' : i === n && c ? '#E8A03A' : 'rgba(90,70,40,.18)'}"></span>`).join('');
+    const eff = [`${n} tranche${n > 1 ? 's' : ''} sur ${this.N}`, `rendement ${Math.round(W.rend * 100)} %`];
+    if(n < this.N){ const W2 = Budget.eau('reseau'); eff.push(`prochaine tranche : ${Math.round(W2.rend * 100)} %, −${Math.round(W.cout - W2.cout)} € par jour`); }
+    const bout = n >= this.N ? '<div class="ok">✓ Réseau neuf</div>'
+      : !c ? `<div class="go${Budget.peutFinancer(this.COUT + Mesures.du()) ? '' : ' off'}" data-tranche="1">Tranche ${n + 1} · ${eur(this.COUT)}</div>`
+      : c.du ? `<div class="attente tap" data-tranche-non="1">Tranche ${n + 1} décidée · ${eur(c.du)} payés à minuit<small>toucher pour annuler (jusqu'à minuit)</small></div>`
+      : `<div class="attente tap" data-voir="reseau">Tranche ${n + 1} en chantier<small>toucher pour voir les travaux</small></div>`;
+    return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div style="display:flex;gap:3px;margin:2px 0">${seg}</div><div class="e">${eff.join(' · ')}</div>${bout}</div>`;
+  },
+  // les tranchées ouvertes dans la chaussée, avec la conduite neuve et les plots
+  dessiner(cam){
+    if(!game || !game.mesures || !this.enChantier()) return;
+    const L = this.cases(this.faites()), S = new Set(L.map(p => p.join(','))), k = cam.scale;
+    const bande = (u, v, du, dv, w, coul, bout) => fillPoly([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => sp(u + du * a * bout + dv * b * w, v + dv * a * bout + du * b * w)), coul);
+    const axe = ([u, v]) => (S.has((u + 1) + ',' + v) || S.has((u - 1) + ',' + v)) ? [1, 0] : [0, 1];
+    L.forEach(p => { const [a, b] = axe(p); bande(p[0], p[1], a, b, 0.25, '#9A7A52', 0.505); });
+    L.forEach(p => { const [a, b] = axe(p); bande(p[0], p[1], a, b, 0.17, '#4A3626', 0.505); });
+    L.forEach(p => { const [a, b] = axe(p); bande(p[0], p[1], a, b, 0.065, '#2F7FC2', 0.505); bande(p[0] - b * 0.02, p[1] - a * 0.02, a, b, 0.018, '#8CC6EE', 0.505); });
+    L.forEach((p, i) => { if(i % 2) return; const [a, b] = axe(p);
+      [-1, 1].forEach(q => { const c = sp(p[0] + b * 0.33 * q, p[1] + a * 0.33 * q), h = 7 * k, w = 2.4 * k;
+        ctx.fillStyle = 'rgba(30,30,40,.25)'; ctx.beginPath(); ctx.ellipse(c.x + w * 0.5, c.y, w * 1.5, w * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#E8702A'; ctx.beginPath(); ctx.moveTo(c.x - w, c.y); ctx.lineTo(c.x, c.y - h); ctx.lineTo(c.x + w, c.y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#FFF4E2'; ctx.beginPath(); ctx.moveTo(c.x - w * 0.68, c.y - h * 0.32); ctx.lineTo(c.x - w * 0.42, c.y - h * 0.58); ctx.lineTo(c.x + w * 0.42, c.y - h * 0.58); ctx.lineTo(c.x + w * 0.68, c.y - h * 0.32); ctx.closePath(); ctx.fill(); }); });
+  }
+};
+
+// ------------------------------------ Le rejet des eaux usées dans la rivière (v186) --
+// Une canalisation descend du bout d'une rue jusqu'à la rivière. Tant que l'eau n'est pas traitée, une
+// traînée brune suit le courant ; plus on traite, plus elle s'efface.
+const Egout = {
+  point(){
+    const R = world && world.river; if(!R || !world.highway || !game.mesures) return null;
+    const k = game.buildings.length + '|' + roadStamp + '|' + (R.widthMul || 1).toFixed(2) + '|' + game.seed;
+    if(this._c && this._c.k === k) return this._c.p;
+    const hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || CONFIG.mapSize / 2), T = roadLaneMap().tiles;
+    let best = null;
+    (game.rejetU != null ? [game.rejetU] : [u0 - 8, u0 + 8, u0, u0 - 17, u0 + 17]).forEach(u => {
+      for(let i = 0; i + 1 < R.pts.length; i++){
+        const a = R.pts[i], b = R.pts[i + 1]; if((a.u - u) * (b.u - u) > 0 || a.u === b.u) continue;
+        const vr = a.v + (b.v - a.v) * (u - a.u) / (b.u - a.u), sg = Math.sign(vr - hv) || 1;
+        let vb = vr; for(let q = 0; q < 60 && World.distToRiver(R, u, vb) < riverHalf() * 1.02; q++) vb -= sg * 0.1;
+        let v = Math.round(vb - sg * 0.5), n = 0;
+        while(v !== hv && !T.has(u + ',' + v) && n < 60){ v -= sg; n++; }
+        if(!best || n < best.n) best = { u, i, sg, vb, v0: v + sg * 0.45, n };
+      }
+    });
+    if(best && game.rejetU == null) game.rejetU = best.u;
+    this._c = { k, p: best };
+    return best;
+  },
+  voir(){ const p = this.point(); if(p) Camera.volVers(p.u, p.vb, Math.min(CONFIG.maxZoom, 1.5), 1300); },
+  dessiner(cam){
+    if(!game || !game.mesures) return;
+    const p = this.point(); if(!p) return;
+    const a = sp(p.u, p.v0), b = sp(p.u, p.vb), k = cam.scale, W = cam.w || window.innerWidth, H = cam.h || window.innerHeight, mg = 900 * k;
+    if(Math.max(a.x, b.x) < -mg || Math.min(a.x, b.x) > W + mg || Math.max(a.y, b.y) < -mg || Math.min(a.y, b.y) > H + mg) return;
+    if(!this._e || Date.now() - this._e.t > 1500){ const E = Budget.eau(); this._e = { t: Date.now(), sale: 1 - E.traite, q: E.brut }; }
+    const sale = this._e.sale, R = world.river, P = R.pts, m = R.widthMul || 1, t = performance.now() / 1000;
+    // la rive du côté du village, et un point du lit entre les deux rives (0 : cette rive, 1 : l'autre)
+    const L0 = R.left[p.i], G0 = R.right[p.i], pres = Math.hypot(L0.u - p.u, L0.v - p.vb) < Math.hypot(G0.u - p.u, G0.v - p.vb);
+    const lit = (x, q) => { const i = Math.max(0, Math.min(P.length - 1, Math.floor(x))), j = Math.min(P.length - 1, i + 1), f = x - i;
+      const at = n => { const c = P[n], A = pres ? R.left[n] : R.right[n], B = pres ? R.right[n] : R.left[n]; return { u: c.u + ((A.u - c.u) * (1 - q) + (B.u - c.u) * q) * m, v: c.v + ((A.v - c.v) * (1 - q) + (B.v - c.v) * q) * m }; };
+      const A = at(i), B = at(j); return sp(A.u + (B.u - A.u) * f, A.v + (B.v - A.v) * f); };
+    ctx.save();
+    if(sale > 0.02){
+      const N = Math.round(14 + Math.min(1, this._e.q / 600) * 26);
+      ctx.save(); polyPath(riverBand(0.99)); ctx.clip();
+      [[1, 0.62, '124,88,38'], [0.62, 0.5, '96,64,26']].forEach(([lg, al, c]) => {
+        const A = [], B = [];
+        for(let j = 0; j <= N; j++){ const x = p.i + 0.2 + j, on = Math.sin(j * 0.9 - t * 1.6) * 0.035;
+          A.push(lit(x, 0.0)); B.push(lit(x, Math.min(0.98, (0.04 + Math.min(0.24, j * 0.12) + j * 0.06) * lg + on * Math.min(1, j / 2)))); }
+        const g0 = lit(p.i, 0.3), g1 = lit(p.i + N, 0.5), g = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y), f = Math.min(1, 0.25 + sale * 0.85);
+        g.addColorStop(0, `rgba(${c},${al * f})`); g.addColorStop(0.45, `rgba(${c},${al * f * 0.6})`); g.addColorStop(1, `rgba(${c},0)`);
+        fillPoly(A.concat(B.reverse()), g);
+      });
+      // l'écume qui part avec le courant
+      for(let n = 0; n < 12; n++){ const x = ((t * 1.1 + n * N / 12) % N), q = 0.12 + ((n * 37) % 10) / 10 * Math.min(0.75, 0.15 + x * 0.06), c = lit(p.i + 0.3 + x, q);
+        ctx.fillStyle = `rgba(236,224,196,${0.55 * sale * (1 - x / N)})`; ctx.beginPath(); ctx.ellipse(c.x, c.y, (2 + n % 3) * k, (1 + (n % 3) * 0.5) * k, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+    // la canalisation en béton
+    ctx.lineCap = 'butt';
+    const trait = (dx, dy, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w * k; ctx.beginPath(); ctx.moveTo(a.x + dx * k, a.y + dy * k); ctx.lineTo(b.x + dx * k, b.y + dy * k); ctx.stroke(); };
+    trait(2.5, 2.5, 11, 'rgba(40,50,30,.28)'); trait(0, -1, 10, '#6F6C66'); trait(-0.6, -2, 8, '#A9A59B'); trait(-1.2, -3.6, 3, '#D3CFC3');
+    const nj = Math.max(1, Math.round(Math.abs(p.vb - p.v0) / 0.8));
+    for(let j = 1; j < nj; j++){ const c = sp(p.u, p.v0 + (p.vb - p.v0) * j / nj); ctx.strokeStyle = '#7F7B72'; ctx.lineWidth = 1.7 * k; ctx.beginPath(); ctx.moveTo(c.x - 4 * k, c.y - 5.4 * k); ctx.quadraticCurveTo(c.x + 2.6 * k, c.y - 3.2 * k, c.x + 3.4 * k, c.y + 2.2 * k); ctx.stroke(); }
+    // la tête de rejet : un mur de béton au bord de l'eau, la bouche, et l'eau qui tombe
+    const h = 13 * k, e0 = p.vb - p.sg * 0.14, e1 = p.vb + p.sg * 0.12, av = p.sg > 0 ? e1 : e0;
+    const q0 = sp(p.u - 0.42, av), q1 = sp(p.u + 0.42, av), r0 = sp(p.u - 0.42, p.sg > 0 ? e0 : e1), r1 = sp(p.u + 0.42, p.sg > 0 ? e0 : e1), haut = c => ({ x: c.x, y: c.y - h });
+    fillPoly([q1, r1, haut(r1), haut(q1)], '#8B877D'); fillPoly([q0, q1, haut(q1), haut(q0)], '#B4B0A5'); fillPoly([haut(q0), haut(q1), haut(r1), haut(r0)], '#D9D5C9');
+    const eau = sale > 0.5 ? ['#7A5C30', '#A98A56'] : sale > 0.02 ? ['#8C8A5E', '#C3C39A'] : ['#5FB6C6', '#D5F2F4'];
+    if(p.sg > 0){
+      const c = { x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2 - h * 0.5 }, y = c.y + 15 * k, x = c.x - 7 * k;
+      ctx.fillStyle = '#7C786E'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 5.6 * k, 5.4 * k, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2B2722'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 4.2 * k, 4.1 * k, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = eau[0]; ctx.beginPath(); ctx.moveTo(c.x - 3.6 * k, c.y + 0.4 * k); ctx.quadraticCurveTo(x - 3 * k, c.y + 3 * k, x - 4 * k, y); ctx.lineTo(x + 4 * k, y + 1.5 * k); ctx.quadraticCurveTo(x + 5 * k, c.y + 6 * k, c.x + 3.6 * k, c.y + 2 * k); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = eau[1]; ctx.lineWidth = 1.1 * k; ctx.setLineDash([4 * k, 3 * k]); ctx.lineDashOffset = -t * 22 * k;
+      [-2, 0.4, 2.6].forEach(o => { ctx.beginPath(); ctx.moveTo(c.x + o * k, c.y + 1.4 * k); ctx.quadraticCurveTo(x + o * k, c.y + 4 * k, x + o * 1.1 * k, y); ctx.stroke(); }); ctx.setLineDash([]);
+      for(let n = 0; n < 5; n++){ const f = (t * 1.3 + n / 5) % 1; ctx.strokeStyle = `rgba(255,250,235,${0.55 * (1 - f)})`; ctx.lineWidth = 1.1 * k; ctx.beginPath(); ctx.ellipse(x, y + k, (4 + f * 11) * k, (2 + f * 5) * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+};
+
 // -------------------------------------------------- Normes européennes (v185) --
 // Le premier but du jeu : mettre la commune en règle. Une norme dépassée, c'est d'abord une mise en demeure
 // de sept jours, puis une amende chaque jour, d'autant plus forte qu'on est loin du seuil et que la ville est grande.
@@ -9286,6 +9461,8 @@ const Normes = {
   LISTE: [
     { id: 'enfoui', dom: 'dechets', ico: '♻️', nom: 'Déchets enfouis', seuil: 0.10, max: true, echelle: 1, taux: 0.30,
       val: x => Budget.enfouis(x), ecart: v => (v - 0.10) / 0.90, fmt: v => Math.round(v * 100) + ' %' },
+    { id: 'eaux', dom: 'eau', ico: '🚿', nom: 'Eaux usées traitées', seuil: 0.80, max: false, echelle: 1, taux: 0.30,
+      val: x => Budget.eau(x).traite, ecart: v => (0.80 - v) / 0.80, fmt: v => Math.floor(v * 100 + 1e-6) + ' %' },
     { id: 'renouv', dom: 'elec', ico: '⚡', nom: 'Énergie renouvelable', seuil: 0.40, max: false, echelle: 1, taux: 0.20,
       val: x => Budget.renouvelable(x), ecart: v => (0.40 - v) / 0.40, fmt: v => Math.floor(v * 100 + 1e-6) + ' %' },
     { id: 'air', dom: 'air', ico: '🌫️', nom: 'Particules fines dans l\'air', seuil: 10, max: true, echelle: 20, taux: 0.30,
@@ -9562,7 +9739,8 @@ const Services = {
       if(!cases.every(([u, v]) => this.ok(u, v))) continue;
       let g = 0;
       for(const h of H) if(Math.abs(h[0] - uc) <= r && Math.abs(h[1] - vc) <= r && Math.hypot(h[0] - uc, h[1] - vc) <= r) g += h[2];
-      const sc = g * 10 + d * 0.15 + (cases.some(([u, v]) => bordDeRoute(u, v)) ? 0 : 3) + cases.filter(([u, v]) => World.hasTrees(u, v)).length * 0.5;
+      const rj = id === 'epuration' ? Egout.point() : null;
+      const sc = g * 10 + (rj ? Math.hypot(uc - rj.u, vc - rj.vb) * 0.6 : d * 0.15) + (cases.some(([u, v]) => bordDeRoute(u, v)) ? 0 : 3) + cases.filter(([u, v]) => World.hasTrees(u, v)).length * 0.5;
       if(sc < bs){ bs = sc; best = { u: uc, v: vc, cases }; }
     }
     return best;
@@ -9695,7 +9873,7 @@ const Services = {
       if(this.poser('chateau', 1, 7, 18, this.chantier('regie'))) fait = true;
       if(this.poser('station_epuration', 2, 11, 24, this.chantier('regie'))) fait = true;
     }
-    if(fait){ try{ World.build(game.seed, game.buildings, game.cleared, game.planted); }catch(e){} Power.invalidate(); SaveSystem.saveCurrent(); }
+    if(fait){ try{ World.build(game.seed, game.buildings, game.cleared, game.planted); Champs.appliquer(); }catch(e){} Power.invalidate(); SaveSystem.saveCurrent(); }
   },
   // l'heure du jeu, comme le camion
   heure(){ return typeof Camion !== 'undefined' ? Camion.heure() : 12; },
@@ -10065,11 +10243,11 @@ const Mesures = {
     { id: 'prevention', dom: 'eau', ico: '📣', nom: 'Faire de la prévention',
       txt: "Des kits d'économie d'eau (mousseurs, douchettes) distribués aux foyers, des affiches, une animation à l'école. Chacun consomme un peu moins… et paie donc un peu moins d'eau.",
       conso: -0.05, coutEau: 20, satisf: 1 },
-    { id: 'reseau', dom: 'eau', bat: true, ico: '🚧', nom: "Rénover le réseau d'eau",
-      txt: "On remplace les conduites de 50 ans, rue par rue. Les fuites deviennent rares : on achète beaucoup moins d'eau pour rien, et le réseau neuf coûte bien moins à entretenir.",
-      cout: 650000, rend: 0.20, renove: true, satisf: 1 },
+    { id: 'reseau', dom: 'eau', bat: true, tranches: true, ico: '🚧', nom: "Rénover le réseau d'eau",
+      txt: "On remplace les conduites de 50 ans en dix tranches, rue par rue, en partant du centre. À chaque tranche, moins de fuites : on achète moins d'eau pour rien, et le réseau coûte moins à entretenir.",
+      cout: 65000 },
     { id: 'epuration', nuis: [15, 6], dom: 'eau', bat: true, ico: '🏭', nom: "Construire une station d'épuration",
-      txt: "Les eaux usées de la commune (douches, éviers, toilettes) sont traitées chez nous, au lieu de payer l'intercommunalité pour le faire. Il faut une équipe pour la faire tourner, et ça sent un peu.",
+      txt: "Les eaux usées de la commune (douches, éviers, toilettes) sont nettoyées avant de rejoindre la rivière, au lieu d'y partir telles quelles. Il faut une équipe pour la faire tourner, et ça sent un peu.",
       cout: 500000, assain: true, capM3: 250, pollution: 2 },
     // --- les déchets (v139) : on envoie à l'intercommunalité, ou on construit nos propres installations
     { id: 'prix_teom', dom: 'dechets', prixTaxe: 'teom', ico: '💶', nom: "La taxe d'enlèvement des ordures",
@@ -10192,7 +10370,7 @@ const Mesures = {
   // (v178) votée et payée : le chantier peut être posé
   engagee(id){ const r = Budget.etat().mesures[id]; return !!r && !r.du; },
   // ce qui reste à payer cette nuit (constructions et agrandissements décidés aujourd'hui)
-  du(){ let t = 0; Object.values(Budget.etat().mesures).forEach(r => { t += (r.du || 0) + (r.agrandi && r.agrandi.du || 0); }); return t; },
+  du(){ let t = 0; Object.values(Budget.etat().mesures).forEach(r => { t += (r.du || 0) + (r.agrandi && r.agrandi.du || 0); }); const T = Reseau.etat().cours; return t + (T && T.du || 0); },
   de(id){ return this.LISTE.find(m => m.id === id) || null; },
   prise(id){ const m = Budget.etat().mesures[id]; const q = this.quand(); return !!m && (!m.debut || q >= m.debut) && !(m.fin && q >= m.fin); },
   // (v146) annuler une norme : pas encore en vigueur, elle disparaît ; en vigueur, elle s'arrête demain (retoucher : on la garde)
@@ -10228,7 +10406,7 @@ const Mesures = {
   },
   prendre(id){
     const m = this.de(id);
-    if(!m || m.bientot || m.emprunt || m.taxe || this.votee(id)) return;
+    if(!m || m.bientot || m.emprunt || m.taxe || m.tranches || this.votee(id)) return;
     if(m.requiert && !this.votee(m.requiert)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(`Il faut d'abord : ${this.de(m.requiert).nom}`); return; }
     const g = Budget.etat(), M1 = Jour.minuitApres(Date.now());
     let fin = null;
@@ -10280,6 +10458,7 @@ const Mesures = {
   // la nuit : ce qui entre en vigueur, et le nouveau taux de taxe
   nuit(M){
     const g = Budget.etat(), out = [];
+    out.push(...Reseau.nuit(M));
     Object.entries(g.mesures).forEach(([id, r]) => {
       const m = this.de(id); if(!m) return;
       if(r.du){
@@ -10359,7 +10538,7 @@ const Mesures = {
           g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + 2 * da));
           out.push(['🪓 Arbres', `${k2} arbres abattus`]);
         }
-        try{ World.build(game.seed, game.buildings, game.cleared, game.planted); }catch(e){}
+        try{ World.build(game.seed, game.buildings, game.cleared, game.planted); Champs.appliquer(); }catch(e){}
       }
       g.tarifs = Object.assign({}, apres);
       delete g.tarifsProchain;
@@ -10442,6 +10621,10 @@ const Mesures = {
       if(ag){ this.agrandir(ag.dataset.agrandir); return; }
       const an = ev.target.closest('[data-annuler]');
       if(an){ this.annuler(an.dataset.annuler); return; }
+      const vr = ev.target.closest('[data-voir]');
+      if(vr){ this.fermer(); if(vr.dataset.voir === 'egout') Egout.voir(); else Reseau.voir(); return; }
+      if(ev.target.closest('[data-tranche]')){ Reseau.lancer(); return; }
+      if(ev.target.closest('[data-tranche-non]')){ Reseau.annuler(); return; }
       if(ev.target.closest('[data-subv]')) Subvention.envoyer();
       const em = ev.target.closest('[data-emprunt]');
       if(em) this.emprunt(+em.dataset.emprunt);
@@ -10562,6 +10745,7 @@ const Mesures = {
       else { corps = E.map(x => `${x.org} : <b>${Math.round(x.taux * 100)} %</b> de ${x.nom.toLowerCase()}, soit ${fmtMoneyShort(x.montant)}`).join('<br>'); bout = `<div class="go" data-subv="1">Envoyer le dossier · ${fmtMoneyShort(tot)} espérés</div>`; }
       return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${corps}</div>${bout}</div>`;
     }
+    if(m.tranches) return Reseau.carte(m);
     if(m.bientot) return `<div class="carte bientot"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="soon">Bientôt${m.seuil ? ' · à partir de ' + m.seuil.toLocaleString('fr-FR') + ' habitants' : ''}</div></div>`;
     const g = this.gain(m), pris = this.prise(m.id);
     const rond = n => { n = Math.abs(n); return n < 10 ? Math.round(n) : n < 100 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10; };
@@ -10588,8 +10772,8 @@ const Mesures = {
     }
     if(m.coutJour) effet.push(m.bat ? `ensuite ${rond(m.coutJour)} € par jour (${m.cameras ? 'entretien, abonnement' : 'fonctionnement, entretien'})` : `coûte ${rond(m.coutJour)} € par jour`);
     if(m.assain){ const E = Budget.EAU, W = Budget.eau(pris ? null : m.id);
-      effet.push(`traite ${Math.round(Math.min(W.conso, this.capOf(m)))} m³ d'eaux usées par jour, sur ${this.capOf(m)} m³ possibles${W.conso > this.capOf(m) ? ` : plein, la région traite les ${Math.round(W.conso - this.capOf(m))} m³ de trop` : ''}`);
-      effet.push(`${E.assainStation.toFixed(2).replace('.', ',')} € le m³ (la région : ${E.assainInterco.toFixed(2).replace('.', ',')} €)`); }
+      effet.push(`traite ${Math.round(Math.min(W.conso, this.capOf(m)))} m³ d'eaux usées par jour, sur ${this.capOf(m)} m³ possibles${W.conso > this.capOf(m) ? ` : plein, ${Math.round(W.conso - this.capOf(m))} m³ partent sans traitement dans la rivière` : ''}`);
+      effet.push(`${E.assainStation.toFixed(2).replace('.', ',')} € le m³ traité`); }
     if(m.capKWh){
       const El = Budget.elec(pris ? null : m.id), p = this.capOf(m), kwh = x => Math.round(x).toLocaleString('fr-FR') + ' kWh';
       effet.push(`produit ${kwh(p)} par jour${El.part[m.id] < p - 1 ? ` : ${kwh(El.part[m.id])} pour la ville, le reste vendu au réseau` : ''}`);
@@ -10645,7 +10829,7 @@ const Mesures = {
     const W = Budget.eau(), e = n => Math.round(n).toLocaleString('fr-FR') + ' €', m3 = n => Math.round(n).toLocaleString('fr-FR') + ' m³';
     const solde = W.gain - W.cout;
     const couts = [["Achat d'eau potable à l'intercommunalité", e(W.achatC)],
-                   [W.station ? 'Assainissement : notre station' : "Assainissement par l'intercommunalité", e(W.assainC)],
+                   [W.station ? 'Assainissement : notre station' : "Assainissement : aucun", e(W.assainC)],
                    [W.neuf ? 'Entretien du réseau (neuf)' : 'Entretien du réseau (casses, fuites)', e(W.entretienC)]];
     if(W.autresC) couts.push(['Prévention', e(W.autresC)]);
     return `<div class="mz-bilan">
@@ -10653,7 +10837,9 @@ const Mesures = {
       ${this.tuile('💶', 'Gain', e(W.gain) + ' <small>par jour</small>', W.prix.toFixed(2).replace('.', ',') + ' € le m³')}
       ${this.tuile('🧾', 'Coût', e(W.cout) + ' <small>par jour</small>', (W.cout / Math.max(1, W.conso)).toFixed(2).replace('.', ',') + ' € le m³')}
     </div>
-    <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan de l'eau : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par jour</div>`;
+    <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan de l'eau : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par jour</div>
+    ${this.barre('Où vont nos eaux usées', [{ n: 'Traitées par notre station', v: W.traiteSt, c: '#4FB3BF' }, { n: 'Dans la rivière, sans traitement', v: W.brut, c: '#8A6B3E' }])}
+    ${Egout.point() ? '<div class="mz-retour" data-voir="egout" style="margin:8px 0 0">🏞️ Voir la rivière</div>' : ''}`;
   },
   bilanElec(){
     const El = Budget.elec(), e = n => Math.round(n).toLocaleString('fr-FR') + ' €', kwh = n => Math.round(n).toLocaleString('fr-FR') + ' kWh';
@@ -10740,7 +10926,7 @@ const Mesures = {
       h = `<div class="mz-ind">${this.indHTML(L.filter(x => /Finances|Satisfaction|Habitants/.test(x.t)))}</div><div class="mz-bulles">`;
       Object.entries(this.DOMAINES).forEach(([k, [ico, nom]]) => {
         const M = this.LISTE.filter(m => m.dom === k);
-        const n = M.filter(m => this.votee(m.id) && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe).length;
+        const n = M.filter(m => this.votee(m.id) && !m.tranches && !m.emprunt && !m.subv && !m.quartier && !m.taxe && !m.prixTaxe).length;
         const i = this.IND[k] ? ind(this.IND[k])[0] : null;
         h += `<div class="bulle" data-vue="${k}"><div class="bi">${ICONES_ILL[k] ? `<img src="${ICONES_ILL[k]}" alt="" style="width:46px;height:46px;display:block">` : ico}</div><div class="bn">${nom}</div></div>`;
       });
@@ -16721,6 +16907,7 @@ const Render = {
       drawSeepHalo(cam);
     }
     drawParkings(cam);
+    try{ Egout.dessiner(cam); Reseau.dessiner(cam); }catch(e){ if(!Egout._err){ Egout._err = 1; console.error(e); } }
     drawTrafficMarks(cam);
     drawPonds(cam);
     drawCanals(cam);
@@ -25412,8 +25599,9 @@ const DIALOGUE = {
     "L'eau d'abord : nos conduites ont cinquante ans. On achète l'eau à l'intercommunalité… et une bonne partie se perd en route.",
     "Les déchets : le camion passe chaque matin, ramasse tout, et tout part à l'enfouissement. L'Europe, elle, en veut 10 % au plus.",
     "L'électricité : tout vient de la centrale nucléaire de l'État. Rien de renouvelable, alors que l'Europe en demande 40 %.",
+    "Les eaux usées : elles partent dans la rivière, sans aucun traitement. L'Europe demande d'en traiter 80 %.",
     "L'air, lui, est bon ici. Il faudra qu'il le reste quand la ville grandira.",
-    "Ces trois normes, on a sept jours pour les respecter. Ensuite, on paie une amende chaque jour tant qu'on est hors des clous.",
+    "Ces quatre normes, on a sept jours pour les respecter. Ensuite, on paie une amende chaque jour tant qu'on est hors des clous.",
     "Quant aux comptes, ils tiennent tout juste : chaque soir, on finit à zéro ou presque.",
     "Tout se décide en bas à droite, dans la gestion de la ville. À toi de voir ce qui est bon pour la commune."
   ]; },
