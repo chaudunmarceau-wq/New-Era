@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v188</div>
+      <div class="menu-foot">Prototype · v189</div>
     </div>
   </div>
 
@@ -9331,10 +9331,11 @@ const Reseau = {
     if(typeof Son !== 'undefined') Son.joue('clic');
     SaveSystem.saveCurrent(); UI.refreshHud(); Mesures.rendre();
   },
-  nuit(M){
+  nuit(M, payer){
+    payer = payer || (x => !!Budget.financer(x));
     const t = this.etat(), c = t.cours, out = []; if(!c) return out;
     if(c.du){
-      if(Budget.peutFinancer(c.du)){ Budget.financer(c.du); out.push(["🚧 Réseau d'eau", `tranche ${t.n + 1} : ${fmtMoneyShort(c.du)} payés · chantier aujourd'hui`]); delete c.du; }
+      if(payer(c.du)){ out.push(["🚧 Réseau d'eau", `tranche ${t.n + 1} : ${fmtMoneyShort(c.du)} payés · chantier aujourd'hui`]); delete c.du; }
       else { delete t.cours; out.push(["🚧 Réseau d'eau", 'tranche abandonnée : la caisse ne suffit plus']); return out; }
     }
     if(c.debut <= M + 60000){
@@ -10353,7 +10354,23 @@ const Mesures = {
   niveau(id){ const r = Budget.etat().mesures[id]; if(!r) return 0; let n = r.niveau || 0; if(r.agrandi && this.quand() >= r.agrandi.debut) n = r.agrandi.n; return n; },
   // (v188) la station : une qualité de traitement (20 % par niveau, jusqu'à 100 %) et une taille (en m³ par jour).
   // La part des eaux usées traitées, c'est la qualité, sur l'eau qui rentre dans la station.
-  STATION: { niveaux: 5, pas: 0.20, m3: 100, prixQualite: 100000, prixM3: 500 },
+  STATION: { niveaux: 5, pas: 0.20, m3: 100, m3Base: 500, m3Niveau: 500 },
+  // (v189) ce que vaut une station : sa taille × un prix au m³ qui monte avec la qualité. Une amélioration coûte
+  // la valeur d'après moins celle d'avant : le total est le même quel que soit l'ordre des travaux.
+  valeurStation(n, t){ const S = this.STATION; return S.m3 * Math.pow(2, t) * (S.m3Base + S.m3Niveau * n); },
+  // la station telle qu'elle sera une fois finis les travaux déjà décidés
+  viseeStation(){
+    const r = Budget.etat().mesures.epuration || {}, n = this.niveau('epuration') + 1, t = this.tailleN();
+    return { n, t, nv: Math.min(this.STATION.niveaux, r.agrandi ? Math.max(n, r.agrandi.n + 1) : n), tv: r.taillePlus ? Math.max(t, r.taillePlus.n) : t };
+  },
+  prixQualite(){ const V = this.viseeStation(); return V.nv >= this.STATION.niveaux ? 0 : this.valeurStation(V.nv + 1, V.tv) - this.valeurStation(V.nv, V.tv); },
+  // un des deux travaux est annulé : l'autre, s'il n'est pas encore payé, reprend son prix à lui seul
+  reprixStation(){
+    const r = Budget.etat().mesures.epuration; if(!r) return;
+    const V = this.viseeStation();
+    if(r.agrandi && r.agrandi.du) r.agrandi.du = this.valeurStation(V.nv, V.tv) - this.valeurStation(V.nv - 1, V.tv);
+    if(r.taillePlus && r.taillePlus.du) r.taillePlus.du = this.valeurStation(V.nv, V.tv) - this.valeurStation(V.nv, V.tv - 1);
+  },
   convertirStation(conso){
     const g = Budget.etat(), r = g.mesures.epuration, avant = g.stationV || 0;
     if(avant >= 3) return;
@@ -10368,7 +10385,7 @@ const Mesures = {
   qualiteStation(plus){ const S = this.STATION; return Math.min(1, Math.min(S.niveaux, this.niveau('epuration') + 1 + (plus || 0)) * S.pas); },
   m3Station(plus){ return this.STATION.m3 * Math.pow(2, this.tailleN() + (plus || 0)); },
   tauxStation(conso, dq, dt){ this.convertirStation(conso); return this.qualiteStation(dq) * Math.min(1, this.m3Station(dt) / Math.max(1, conso)); },
-  coutTaille(){ return this.m3Station() * this.STATION.prixM3; },          // (doubler la taille : on paie les m³ en plus)
+  coutTaille(){ const V = this.viseeStation(); return this.valeurStation(V.nv, V.tv + 1) - this.valeurStation(V.nv, V.tv); },
   agrandirStation(){
     const r = Budget.etat().mesures.epuration, S = this.STATION;
     if(!r || !this.prise('epuration') || (r.taillePlus && this.quand() < r.taillePlus.debut)) return;
@@ -10383,7 +10400,7 @@ const Mesures = {
   },
   annulerTaille(){
     const r = Budget.etat().mesures.epuration; if(!r || !r.taillePlus || !r.taillePlus.du) return;
-    delete r.taillePlus; UI.toast("🏭 Agrandissement annulé, rien n'est payé.");
+    delete r.taillePlus; this.reprixStation(); UI.toast("🏭 Agrandissement annulé, rien n'est payé.");
     if(typeof Son !== 'undefined') Son.joue('clic');
     SaveSystem.saveCurrent(); UI.refreshHud(); this.rendre();
   },
@@ -10401,15 +10418,15 @@ const Mesures = {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <div style="${bloc}"><div style="font-weight:900">✨ Qualité du traitement : ${p(q)}</div>
           <div style="display:flex;gap:3px;margin:6px 0">${Array.from({ length: S.niveaux }, (_, i) => `<span style="flex:1;height:10px;border-radius:4px;background:${i < n ? '#2F9D5C' : i === n && Q ? '#E8A03A' : 'rgba(90,70,40,.18)'}"></span>`).join('')}</div>
-          <div class="d">La part de pollution enlevée dans l'eau qui passe par la station.</div>
-          ${Q ? etat(Q, 'data-annuler="epuration"', `Qualité ${p((Q.n + 1) * S.pas)}`) : n >= S.niveaux ? '<div class="ok" style="margin-top:6px">✓ Qualité maximale</div>' : go('data-agrandir="epuration"', `Passer à ${p(q + S.pas)}`, S.prixQualite)}</div>
+          <div class="d">La part de pollution enlevée dans l'eau qui passe par la station. Plus la station est grande, plus c'est cher.</div>
+          ${Q ? etat(Q, 'data-annuler="epuration"', `Qualité ${p((Q.n + 1) * S.pas)}`) : n >= S.niveaux ? '<div class="ok" style="margin-top:6px">✓ Qualité maximale</div>' : go('data-agrandir="epuration"', `Passer à ${p(q + S.pas)}`, this.prixQualite())}</div>
         <div style="${bloc}"><div style="font-weight:900">📏 Taille : ${nb(cap)} m³ par jour</div>
           <div style="height:10px;border-radius:4px;overflow:hidden;background:rgba(90,70,40,.18);margin:6px 0"><span style="display:block;height:100%;width:${plein * 100}%;background:${plein >= 1 ? '#2F9D5C' : '#C98A1E'}"></span></div>
           <div class="d">La ville rejette ${nb(W.conso)} m³ par jour${plein < 1 ? ` : <b>${nb(W.conso - cap)} m³ ne rentrent pas</b> et partent dans la rivière` : ' : tout rentre'}.</div>
           ${T ? etat(T, 'data-station="non"', `${nb(S.m3 * Math.pow(2, T.n))} m³`) : go('data-station="taille"', `Passer à ${nb(cap * 2)} m³`, this.coutTaille())}</div>
       </div></div>`;
   },
-  coutAgrandir(m){ return m.assain ? this.STATION.prixQualite : Math.round(m.cout * this.AGRANDIR); },
+  coutAgrandir(m){ return m.assain ? this.prixQualite() : Math.round(m.cout * this.AGRANDIR); },
   capOf(m){ return (m.cap || m.capM3 || m.capKWh || 0) * Math.pow(2, this.niveau(m.id)); },
   agrandir(id){
     const m = this.de(id), r = Budget.etat().mesures[id];
@@ -10439,7 +10456,7 @@ const Mesures = {
     if(!m || !r) return;
     if(m.bat){
       // (v178) pas encore payée : on l'annule, sans rien payer
-      if(r.agrandi && r.agrandi.du){ delete r.agrandi; UI.toast(`${m.ico} ${m.nom} : agrandissement annulé, rien n'est payé.`); }
+      if(r.agrandi && r.agrandi.du){ delete r.agrandi; if(m.assain) this.reprixStation(); UI.toast(`${m.ico} ${m.nom} : agrandissement annulé, rien n'est payé.`); }
       else if(r.du){ delete g.mesures[id]; UI.toast(`${m.ico} ${m.nom} : annulé, rien n'est payé.`); }
       else return;
     }
@@ -10519,21 +10536,25 @@ const Mesures = {
   // la nuit : ce qui entre en vigueur, et le nouveau taux de taxe
   nuit(M){
     const g = Budget.etat(), out = [];
-    out.push(...Reseau.nuit(M));
+    const tout = Budget.peutFinancer(this.du());
+    const payer = x => { if(tout){ game.money -= x; return true; } return !!Budget.financer(x); };
+    // (la caisse ne suffit plus : les deux travaux de la station sont abandonnés ensemble, leurs prix sont liés)
+    { const st = g.mesures.epuration; if(!tout && st && st.agrandi && st.agrandi.du && st.taillePlus && st.taillePlus.du){ delete st.agrandi; delete st.taillePlus; out.push(["🏭 Station d'épuration", 'travaux abandonnés : la caisse ne suffit plus']); } }
+    out.push(...Reseau.nuit(M, payer));
     Object.entries(g.mesures).forEach(([id, r]) => {
       const m = this.de(id); if(!m) return;
       if(r.du){
-        if(Budget.peutFinancer(r.du)){ Budget.financer(r.du); out.push([m.ico + ' ' + m.nom, `${fmtMoneyShort(r.du)} payés · chantier aujourd'hui`]); delete r.du; }
+        if(payer(r.du)){ out.push([m.ico + ' ' + m.nom, `${fmtMoneyShort(r.du)} payés · chantier aujourd'hui`]); delete r.du; }
         else { delete g.mesures[id]; out.push([m.ico + ' ' + m.nom, 'abandonné : la caisse ne suffit plus']); }
       }
       if(r.agrandi && r.agrandi.du){
-        if(Budget.peutFinancer(r.agrandi.du)){ Budget.financer(r.agrandi.du); out.push([m.ico + ' ' + m.nom, `agrandissement : ${fmtMoneyShort(r.agrandi.du)} payés`]); delete r.agrandi.du; }
+        if(payer(r.agrandi.du)){ out.push([m.ico + ' ' + m.nom, `agrandissement : ${fmtMoneyShort(r.agrandi.du)} payés`]); delete r.agrandi.du; }
         else { delete r.agrandi; out.push([m.ico + ' ' + m.nom, 'agrandissement abandonné : la caisse ne suffit plus']); }
       }
     });
     { const st = g.mesures.epuration, T = st && st.taillePlus;
       if(T && T.du){
-        if(Budget.peutFinancer(T.du)){ Budget.financer(T.du); out.push(["🏭 Station d'épuration", `agrandissement : ${fmtMoneyShort(T.du)} payés`]); delete T.du; }
+        if(payer(T.du)){ out.push(["🏭 Station d'épuration", `agrandissement : ${fmtMoneyShort(T.du)} payés`]); delete T.du; }
         else { delete st.taillePlus; out.push(["🏭 Station d'épuration", 'agrandissement abandonné : la caisse ne suffit plus']); }
       } }
     Object.entries(g.mesures).forEach(([id, r]) => {
