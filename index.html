@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v179</div>
+      <div class="menu-foot">Prototype · v180</div>
     </div>
   </div>
 
@@ -7339,25 +7339,35 @@ function needsStreet(def){ return !!SERVICED[def.kind]; }
 // 0 = sud-est, 1 = sud-ouest, 2 = nord-ouest, 3 = nord-est.
 function streetSide(u, v, n){
   const map = roadLaneMap();
+  // (v180) une place pavée passe avant la rue : la façade regarde la place
+  const pave = key => { const t = map.tiles.get(key); return !!(t && t.b && t.b.type === 'road_paved'); };
   if(!n || n <= 1){
     const ru = Math.round(u), rv = Math.round(v);
+    let pr = null;
     for(let i=0;i<FACING.length;i++){
-      const d = FACING[i];
-      if(map.tiles.has((ru + d[0]) + ',' + (rv + d[1]))) return { dir:i, d };
+      const d = FACING[i], key = (ru + d[0]) + ',' + (rv + d[1]);
+      if(!map.tiles.has(key)) continue;
+      if(pave(key)) return { dir:i, d };
+      if(!pr) pr = { dir:i, d };
     }
-    return null;
+    return pr;
   }
-  // grande emprise : une rue le long de n'importe quelle case du bord suffit
+  // grande emprise : une rue le long de n'importe quelle case du bord suffit ; le côté le plus pavé gagne
   const o = (n - 1) / 2;
+  let pr = null, best = null, bestN = 0;
   for(let i=0;i<FACING.length;i++){
     const d = FACING[i];
+    let nP = 0, any = false;
     for(let k=0;k<n;k++){
       const cu = d[0] ? Math.round(u + d[0]*(o + 1)) : Math.round(u - o + k);
       const cv = d[1] ? Math.round(v + d[1]*(o + 1)) : Math.round(v - o + k);
-      if(map.tiles.has(cu + ',' + cv)) return { dir:i, d };
+      const key = cu + ',' + cv;
+      if(map.tiles.has(key)){ any = true; if(pave(key)) nP++; }
     }
+    if(any && !pr) pr = { dir:i, d };
+    if(nP > bestN){ bestN = nP; best = { dir:i, d }; }
   }
-  return null;
+  return best || pr;
 }
 
 function quotaFor(key){
@@ -8902,6 +8912,19 @@ function adoptGame(data, slot){
     if(game.buildings.some(b => gene(b.u, b.v)) || pl.some(p => gene(p[0], p[1]))) game.riviere = 1;
   }
   World.build(game.seed, game.buildings, game.cleared, game.planted);
+  if(!game.versPlace){
+    game.versPlace = 1;
+    try{
+      const paves = new Set(game.buildings.filter(b => b.type === 'road_paved').map(b => Math.round(b.u) + ',' + Math.round(b.v)));
+      if(paves.size) game.buildings.forEach(b => {
+        if(isRoad(b)) return;
+        const d = defOf(b); if(!d || d.kind === 'lampe' || d.kind === 'plant' || d.kind === 'sign') return;
+        const n = fpB(b), touche = cellsFp(b.u, b.v, n).some(c => [[1,0],[-1,0],[0,1],[0,-1]].some(([a, e]) => paves.has((c.u + a) + ',' + (c.v + e))));
+        if(!touche) return;
+        const st = streetSide(b.u, b.v, n); if(st) b.r = st.dir;
+      });
+    }catch(e){}
+  }
   Recaser.immeubles();
   poserArriveeCourant();
   poserLigneDepart();
