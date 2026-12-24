@@ -2941,7 +2941,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v180</div>
+      <div class="menu-foot">Prototype · v181</div>
     </div>
   </div>
 
@@ -29967,72 +29967,73 @@ const VilleBase = {
       return u > 2 && u < S - 2 && v > 2 && v < S - 2 && !inRiver(u, v) && !onHighway(u, v);
     };
     const capa = t => (CONFIG.buildings[t] || {}).capacity || 0;
-    // (v179) le plan d'un village alsacien du Ried, sur le modèle d'Artolsheim : un village-rue.
-    // La rue Principale, droite, de la départementale au bout du village, bordée de maisons serrées
-    // (colombages). Derrière les maisons, leurs cours et leurs vergers. Deux rues de derrière, parallèles
-    // (rue des Vergers, rue des Prés), reliées à la Principale par des rues transversales, dont la rue de
-    // l'Église au centre. Une petite place pavée devant la mairie, l'école en face. Au bord, deux petits
-    // lotissements récents : une boucle d'un côté, une impasse de l'autre. Aucune grande infrastructure.
+    // (v181) le plan d'un village alsacien du Ried, sur le modèle d'Artolsheim : un village-rue traversé
+    // par la départementale. C'est elle, la rue Principale (x le long de la route, d de part et d'autre :
+    // d > 0 du côté de la commune, d < 0 de l'autre). Elle est bordée des deux côtés de maisons serrées
+    // (colombages), avec leurs cours et leurs vergers derrière. Deux rues de derrière, parallèles à la
+    // départementale, une de chaque côté (rue des Vergers, rue des Prés), reliées à elle par des rues
+    // transversales, dont la rue de l'Église au centre. Une petite place pavée devant la mairie, l'école en
+    // face, de l'autre côté de la route. Au bord, deux petits lotissements récents. Aucune grande infrastructure.
+    const loinRiviere = (x, d) => !world.river || World.distToRiver(world.river, U(x), V(d)) > world.river.halfWidth * 1.3 + 2.5;
     const plan = f => {
       const rng = makeRng(graine);
-      const DCv = 18, XL = 7, FIN = 34;
-      const XO = 13 + Math.floor(rng() * 2), DLo = DCv + 12 + Math.floor(rng() * 2);
-      const XI = -(12 + Math.floor(rng() * 2)), DIm = DCv + 4 + Math.floor(rng() * 3);
-      const TRANS = [10, DCv, 26, FIN];
-      const AX = Math.max(XO, -XI) + 2, AD = FIN / 2 + 2, DMAX = FIN + 3, XM = AX + 2;
-      const routes = new Map(), main = new Set(), bat = new Map(), zone = new Map();
+      const DL = 7, XF = 17;                                   // les rues de derrière à 7 pas, le village sur ±17
+      const TRANS = [-XF, -8, 0, 8, XF];
+      const cote = sgn => [1, 2, 3, 4, 5, 6, 7].every(i => ok(0, sgn * i) && loinRiviere(0, sgn * i));
+      const SUD = cote(-1) ? -1 : 0;                           // l'autre côté de la route, s'il y a la place
+      const routes = new Map(), main = new Set(), bat = new Map();
       const V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-      const pose = (x, d, t) => { const key = k(x, d); if(!ok(x, d) || routes.has(key)) return; routes.set(key, t); };
-      // la rue Principale
-      for(let d = 1; d <= FIN; d++){ pose(0, d, d >= 8 && d <= FIN - 2 ? 'road_ville' : 'road'); main.add(k(0, d)); }
-      // les rues transversales, jusqu'aux rues de derrière (la première file aussi vers l'ouest : la rue du Moulin)
-      TRANS.forEach(d => { for(let x = -XL; x <= XL; x++) pose(x, d, 'road'); });
-      for(let x = -XL - 1; x >= XI + 1; x--) pose(x, 10, 'road');
-      // les deux rues de derrière
-      for(const x of [-XL, XL]) for(let d = 10; d <= FIN; d++) pose(x, d, 'road');
-      // le lotissement en boucle (rue des Tilleuls)
-      for(let x = XL + 1; x <= XO; x++){ pose(x, DCv, 'road'); pose(x, DLo, 'road'); }
-      for(let d = DCv; d <= DLo; d++) pose(XO, d, 'road');
-      // l'impasse (rue des Roseaux), avec sa raquette
-      for(let x = -XL - 1; x >= XI; x--) pose(x, DIm, 'road');
-      pose(XI, DIm + 1, 'road'); pose(XI - 1, DIm, 'road'); pose(XI - 1, DIm + 1, 'road');
-      // la place pavée de la mairie, au coin de la rue de l'Église
-      const PLACE = [];
-      for(let x = 1; x <= 3; x++) for(let d = DCv + 1; d <= DCv + 3; d++){ PLACE.push([x, d]); if(ok(x, d)) routes.set(k(x, d), 'road_paved'); }
-      const dedans = (x, d) => d >= 2 && d <= DMAX && x >= XI - 3 && x <= XO + 3;
-      const libre = (x, d) => !routes.has(k(x, d)) && !bat.has(k(x, d)) && dedans(x, d) && ok(x, d) && d >= 2;
+      const okr = (x, d) => ok(x, d) && loinRiviere(x, d);
+      const pose = (x, d, t) => { const key = k(x, d); if(!okr(x, d) || routes.has(key)) return; routes.set(key, t); };
+      const cotes = SUD ? [1, -1] : [1];
+      // les rues transversales, de la départementale aux rues de derrière, de chaque côté
+      for(const sg2 of cotes) TRANS.forEach(x => { for(let i = 1; i <= DL; i++) pose(x, sg2 * i, x === 0 ? 'road_ville' : 'road'); });
+      // les rues de derrière
+      for(const sg2 of cotes) for(let x = -XF; x <= XF; x++) pose(x, sg2 * DL, 'road');
+      // le lotissement en boucle (rue des Tilleuls), derrière la rue des Vergers
+      const XL0 = 2 + Math.floor(rng() * 3), XL1 = XL0 + 9, DLo = DL + 6;
+      for(let i = DL + 1; i <= DLo; i++){ pose(XL0, i, 'road'); pose(XL1, i, 'road'); }
+      for(let x = XL0; x <= XL1; x++) pose(x, DLo, 'road');
+      // l'impasse (rue des Roseaux), avec sa raquette, de l'autre côté
+      const sI = SUD || 1, XI = -(5 + Math.floor(rng() * 3)), DI = DL + 6;
+      for(let i = DL + 1; i <= DI; i++) pose(XI, sI * i, 'road');
+      pose(XI + 1, sI * DI, 'road'); pose(XI, sI * (DI + 1), 'road'); pose(XI + 1, sI * (DI + 1), 'road');
+      // la place pavée de la mairie, au coin de la rue de l'Église, du côté de la commune
+      for(let x = 1; x <= 3; x++) for(let d = 1; d <= 3; d++) if(okr(x, d)) routes.set(k(x, d), 'road_paved');
+      const DMAXv = DLo + 2;
+      const dedans = (x, d) => Math.abs(x) <= XF + 2 && d <= DMAXv && d >= (SUD ? -DMAXv : 1) && d !== 0;
+      const libre = (x, d) => !routes.has(k(x, d)) && !bat.has(k(x, d)) && dedans(x, d) && okr(x, d);
       const libre2 = (x, d) => libre(x, d) && libre(x + 1, d) && libre(x, d + 1) && libre(x + 1, d + 1);
       const poser = (type, x, d, n) => { n = n || 1; for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) bat.set(k(x + i, d + j), i || j ? '+' : type); };
-      const auBord = (x, d) => V4.some(([p, q]) => routes.has(k(x + p, d + q)));
-      // la mairie borde la place, l'école est en face, de l'autre côté de la Principale
-      if(libre2(4, DCv + 1)) poser('mairie', 4, DCv + 1, 2);
-      if(libre2(-2, DCv + 2)) poser('ecole', -2, DCv + 2, 2);
+      const auBord = (x, d) => d === 1 || d === -1 || V4.some(([p, q]) => routes.has(k(x + p, d + q)));
+      // la mairie borde la place ; l'école est en face, de l'autre côté de la départementale
+      if(libre2(4, 1)) poser('mairie', 4, 1, 2);
+      if(SUD && libre2(1, -2)) poser('ecole', 1, -2, 2); else if(libre2(-3, 2)) poser('ecole', -3, 2, 2);
       // quelques commerces de village, sur la Principale, près du centre
       const COM = ['boulangerie', 'cafe', 'pharmacie', 'boucherie', 'primeur'];
       const fronts = [];
-      for(let d = DCv - 6; d <= DCv + 7; d++) for(const x of [1, -1]) if(libre(x, d)) fronts.push([x, d, Math.abs(d - DCv) + rng() * 3]);
+      for(let x = -7; x <= 7; x++) for(const d of cotes) if(libre(x, d)) fronts.push([x, d, Math.abs(x) + rng() * 3]);
       fronts.sort((p, q) => p[2] - q[2]);
       for(let i = 0; i < COM.length && i < fronts.length; i++) poser(COM[i], fronts[i][0], fronts[i][1]);
       // les parcelles à bâtir : au bord d'une rue ; leur rang dit dans quel ordre on construit
       const cases = [];
-      for(let x = XI - 2; x <= XO + 2; x++) for(let d = 2; d <= DMAX; d++){
+      for(let x = -XF - 2; x <= XF + 2; x++) for(let d = -DMAXv; d <= DMAXv; d++){
         if(!libre(x, d) || !auBord(x, d)) continue;
-        const surPrinc = Math.abs(x) === 1 && routes.has(k(0, d));
-        const entree = d < 9;
-        const lot = x > XL + 1 || x < -XL - 1;
-        const z = surPrinc ? (entree ? 'ferme' : 'princ') : lot ? 'lot' : 'rue';
-        const rang = (surPrinc ? 0 : z === 'rue' ? 1 : 2) * 100 + Math.abs(d - DCv) + rng() * 6;
-        cases.push({ x, d, z, r: rang, c: Math.hypot(x, (d - DCv) * 1.1) });
+        const surPrinc = Math.abs(d) === 1;
+        const lot = Math.abs(d) > DL + 1;
+        const z = surPrinc ? (Math.abs(x) > XF - 3 ? 'ferme' : 'princ') : lot ? 'lot' : 'rue';
+        const rang = (surPrinc ? 0 : z === 'rue' ? 1 : 2) * 100 + Math.abs(x) + rng() * 6;
+        cases.push({ x, d, z, r: rang, c: Math.hypot(x, d * 1.4) });
       }
       cases.sort((p, q) => p.r - q.r);
-      return { rng, AX, AD, DMAX, XM, dedans, routes, main, bat, libre, poser, auBord, cases, DCv };
+      return { rng, AX: XF, AD: DMAXv, DMAX: DMAXv, XM: XF + 3, dedans, routes, main, bat, libre, poser, auBord, cases, DCv: 2, SUD,
+               depart: k(0, 1) };
     };
     const P = plan(1);
     const { rng, AX, AD, DMAX, XM, dedans, routes, bat, libre, poser, cases } = P;
     let total = 0, nImm = 0;
     const logement = c => {
       if(c.z === 'princ'){
-        // les vieilles maisons de la Principale : surtout des colombages, deux ou trois petits immeubles au centre
         if(c.c < 6 && nImm < 3 && rng() < 0.3){ nImm++; return 'immeuble_2'; }
         return rng() < 0.72 ? 'fr_colombage' : 'house';
       }
@@ -30043,7 +30044,6 @@ const VilleBase = {
     const reste = [];
     for(const c of cases){
       if(total >= this.CIBLE * 1.03){ reste.push(c); continue; }
-      // quelques parcelles restent des jardins ou des vergers, plus souvent loin de la Principale
       if(rng() < (c.z === 'princ' ? 0.04 : c.z === 'ferme' ? 0.35 : 0.12)){ reste.push(c); continue; }
       const t = logement(c);
       poser(t, c.x, c.d); total += capa(t);
@@ -30054,7 +30054,7 @@ const VilleBase = {
       let retire = 0;
       for(const key of [...routes.keys()]){
         const [x, d] = key.split(',').map(Number);
-        if(d <= 1) continue;
+        if(Math.abs(d) <= 1) continue;
         const deg = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => routes.has(k(x + a, d + b))).length;
         if(deg <= 1 && !voisinBat(x, d) && routes.get(key) !== 'road_paved'){ routes.delete(key); retire++; }
       }
@@ -30062,9 +30062,10 @@ const VilleBase = {
     }
     // puis les bouts de rue entre deux carrefours qui ne longent aucune maison
     const connexe = () => {
-      const vu = new Set(), q = [k(0, 1)];
-      if(!routes.has(q[0])) return true;
-      vu.add(q[0]);
+      // (v181) chaque bout de réseau doit encore toucher la départementale
+      const vu = new Set(), q = [...routes.keys()].filter(key => Math.abs(+key.split(',')[1]) === 1);
+      if(!q.length) return true;
+      q.forEach(x => vu.add(x));
       while(q.length){ const [x, d] = q.pop().split(',').map(Number); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => { const n = k(x + a, d + b); if(routes.has(n) && !vu.has(n)){ vu.add(n); q.push(n); } }); }
       return vu.size === routes.size;
     };
@@ -30078,7 +30079,7 @@ const VilleBase = {
       let retire = 0;
       for(const key of [...routes.keys()]){
         const [x, d] = key.split(',').map(Number);
-        if(d <= 1) continue;
+        if(Math.abs(d) <= 1) continue;
         const deg = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => routes.has(k(x + a, d + b))).length;
         if(deg <= 1 && !voisinBat(x, d) && routes.get(key) !== 'road_paved'){ routes.delete(key); retire++; }
       }
@@ -30091,10 +30092,12 @@ const VilleBase = {
     routes.forEach((t, key) => { const [x, d] = key.split(',').map(Number); degager(U(x), V(d)); B.push({ id: game.nextId++, type: t, u: U(x), v: V(d) }); });
     // l'éclairage : quelques lampadaires, seulement le long de la grande rue
     {
-      const droit = (x, d) => { const h = (a, b) => routes.has(k(x + a, d + b)); return !(h(1, 0) || h(-1, 0)) && h(0, 1) && h(0, -1); };
-      let der = -9;
-      [...P.main].filter(key => routes.has(key)).map(key => key.split(',').map(Number)).sort((a, b) => a[1] - b[1])
-        .forEach(([x, d]) => { if(d >= 6 && d - der >= 3 && droit(x, d)){ der = d; B.push({ id: game.nextId++, type: 'lampadaire', u: U(x), v: V(d) }); } });
+      // sur la chaussée de la départementale, entre deux carrefours (le mât se dessine sur le bord libre)
+      let der = -99;
+      for(let x = -AX; x <= AX; x++){
+        const croise = routes.has(k(x, 1)) || routes.has(k(x, -1)) || routes.has(k(x - 1, 1)) || routes.has(k(x + 1, 1)) || routes.has(k(x - 1, -1)) || routes.has(k(x + 1, -1));
+        if(x - der >= 3 && !croise && onHighway(U(x), V(0))){ der = x; B.push({ id: game.nextId++, type: 'lampadaire', u: U(x), v: V(0) }); }
+      }
     }
     const nouveaux = [];
     bat.forEach((t, key) => {
@@ -30108,7 +30111,7 @@ const VilleBase = {
       B.push(b); nouveaux.push(b);
     });
     // les jardins gardent quelques arbres ; le reste du bourg est dégagé
-    for(let x = -XM - 2; x <= XM + 2; x++) for(let d = 1; d <= DMAX + 2; d++){
+    for(let x = -XM - 2; x <= XM + 2; x++) for(let d = (P.SUD ? -DMAX - 2 : 1); d <= DMAX + 2; d++){
       if(!ok(x, d) || rng() < 0.07) continue;
       degager(U(x), V(d));
     }
@@ -30146,7 +30149,7 @@ const VilleBase = {
       const pris = new Set(game.buildings.map(b => Math.round(b.u) + ',' + Math.round(b.v)));
       game.buildings.forEach(b => cellsFp(b.u, b.v, fpB(b)).forEach(c => pris.add(c.u + ',' + c.v)));
       const libres = [];
-      for(let x = -XM; x <= XM; x++) for(let d = 3; d <= DMAX; d++){
+      for(let x = -XM; x <= XM; x++) for(let d = -DMAX; d <= DMAX; d++){ if(Math.abs(d) < 2) continue;
         const u = U(x), v = V(d);
         if(!dedans(x, d) || !ok(x, d) || pris.has(u + ',' + v)) continue;
         libres.push([u, v, rng()]);
