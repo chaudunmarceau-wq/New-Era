@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <title>Le ciel des recherches</title>
-<meta name="claude:search" content="Prototype jouable de l'arbre de recherche du jeu de ville New Era : un ciel de nuit vert peint à la main où chaque recherche est un médaillon entouré d'une constellation. On se déplace au doigt, on zoome, on touche un médaillon pour lire son effet, son prix et sa durée, puis on lance la recherche. Sept branches, celle de l'énergie est complète avec trois chemins au choix. Aussi appelé arbre de compétences ou arbre de technologies.">
+<meta name="claude:search" content="Prototype jouable de l'arbre de recherche du jeu de ville New Era : un ciel de nuit vert peint à la main où chaque recherche est un médaillon entouré d'une constellation. On se déplace au doigt, on zoome, on touche un médaillon pour lire son effet, son prix et sa durée, puis on lance la recherche. Huit branches ; l'énergie et l'astronomie sont complètes, avec des chemins au choix. Aussi appelé arbre de compétences ou arbre de technologies.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap">
 <style>
@@ -73,9 +73,14 @@ const F={
  pont:[[-1,.7],[-1,-.2],[-.5,-.75],[.5,-.75],[1,-.2],[1,.7],[.5,.7],[.4,.1],[-.4,.1],[-.5,.7],[-1,.7]],
  coeur:[[0,.95],[-.8,.1],[-.95,-.45],[-.5,-.85],[0,-.4],[.5,-.85],[.95,-.45],[.8,.1],[0,.95]],
  immeuble:[[-.7,1],[-.7,-.3],[-.2,-.3],[-.2,-1],[.45,-1],[.45,.1],[.8,.1],[.8,1],[-.7,1]],
+ coupole:[[-.9,.8],[-.9,.15],[-.62,-.5],[-.1,-.82],[.35,-1],[.5,-.68],[.75,-.35],[.9,.15],[.9,.8],[-.9,.8]],
+ fusee:[[0,-1],[.32,-.5],[.35,.25],[.75,.75],[.3,.62],[0,.98],[-.3,.62],[-.75,.75],[-.35,.25],[-.32,-.5],[0,-1]],
+ satellite:[[-1,-.55],[-.45,-.55],[-.45,-.1],[-.2,-.3],[.2,-.3],[.45,-.1],[.45,-.55],[1,-.55],[1,.3],[.45,.3],[.2,.4],[0,.95],[-.2,.4],[-.45,.3],[-1,.3],[-1,-.55]],
+ lune:[[.35,-.95],[-.35,-.85],[-.85,-.35],[-.88,.3],[-.45,.85],[.25,.97],[.8,.6],[.2,.5],[-.12,.05],[-.02,-.5],[.35,-.95]],
+ saturne:[[-1,.42],[-.55,.05],[-.5,-.4],[0,-.68],[.5,-.42],[.58,-.08],[1,-.42],[.55,.12],[.42,.5],[0,.68],[-.4,.45],[-1,.42]],
  tram:[[-.9,.6],[-.9,-.4],[-.6,-.7],[-.1,-.7],[0,-1],[.1,-.7],[.6,-.7],[.9,-.4],[.9,.6],[-.9,.6]]};
 // ------------------------------------------------ les branches
-const B=[{id:'ene',n:'Énergie',c:'#F5C84C',a:0},{id:'con',n:'Construction',c:'#F0925F',a:58},{id:'tra',n:'Transports',c:'#C3A4F2',a:106},{id:'vie',n:'Vie en ville',c:'#F58FA6',a:154},{id:'eau',n:'Eau',c:'#76C8F0',a:206},{id:'env',n:'Environnement',c:'#5FD0A2',a:254},{id:'dec',n:'Déchets',c:'#A5D867',a:302}];
+const B=[{id:'ene',n:'Énergie',c:'#F5C84C',a:0},{id:'con',n:'Construction',c:'#F0925F',a:57},{id:'tra',n:'Transports',c:'#C3A4F2',a:98},{id:'vie',n:'Vie en ville',c:'#F58FA6',a:138},{id:'ast',n:'Astronomie',c:'#A9B8FF',a:180},{id:'eau',n:'Eau',c:'#76C8F0',a:222},{id:'env',n:'Environnement',c:'#5FD0A2',a:262},{id:'dec',n:'Déchets',c:'#A5D867',a:303}];
 const N=[],V={};
 const pol=(a,r)=>({x:Math.sin(a*R)*r,y:-Math.cos(a*R)*r});
 function noeud(o){const b=B.find(b=>b.id===o.b),p=pol(b.a+o.a,o.r);Object.assign(o,p,{c:b.c,br:b,s:o.s||62});N.push(o);V[o.id]=o;return o}
@@ -103,15 +108,29 @@ E('tur',24,1360,'roue','⚙️','Turbines à haut rendement','Moins de combustib
 E('fil',32,1240,'nuage','💨','Filtres à fumées','Les cheminées gardent presque toute la suie.',['Air +8 %'],150,2,['tur'],{...f,cote:1});
 E('cha',22,1720,'maison','🌡️','Chaleur récupérée','La chaleur perdue chauffe les immeubles.',['Électricité −7 %'],500,4,['tur'],f);
 E('cap',24,2110,'nuage','🫧','Captage du CO₂','Le gaz des cheminées est enfermé sous terre.',['Air +7 %','Bonheur +4 %'],1000,5,['cha'],{...f,s:84});
+const A=(id,a,r,f,i,n,t,e,p,j,req,x)=>noeud(Object.assign({b:'ast',id,a,r,f,i,n,t,e,p,j,req},x)),sa={ch:'sat'},ex={ch:'exp'};
+A('obs',0,330,'coupole','🔭','Observatoire','Une coupole sur la colline. Le soir, tout le monde vient regarder les étoiles.',['Bonheur +2 %'],100,2,[]);
+A('pla',26,470,'saturne','🪐','Planétarium','Les écoles y emmènent toutes leurs classes.',['Bonheur +3 %'],150,2,['obs'],{cote:1});
+A('spa',1,680,'tour','🛰️','Centre spatial','Des ingénieurs et une salle de contrôle. Ici, on apprend plus vite.',['Recherches 5 % plus rapides'],400,3,['obs']);
+A('pre',-13,1060,'satellite','📡','Premier satellite','Il surveille la météo et les champs autour de la ville.',['Impôts +3 %'],500,3,['spa'],sa);
+A('web',-13,1400,'terre','🌐','Internet par satellite','La ville vend ses connexions à toute la région.',['Impôts +5 %'],700,4,['pre'],sa);
+A('deb',-22,1530,'boucle','🧹','Nettoyage de l\'orbite','On ramène les vieux débris qui tournent là-haut.',['Bonheur +2 %'],300,2,['web'],{...sa,cote:1});
+A('sta',-13,1790,'puce','👩‍🚀','Station spatiale','Un laboratoire où rien ne pèse.',['Recherches 10 % plus rapides'],1200,5,['web'],sa);
+A('sol',-13,2180,'soleil','☀️','Centrale solaire en orbite','Là-haut, il fait toujours jour. L\'énergie redescend vers la ville.',['Électricité −15 %','Impôts +5 %'],2000,6,['sta'],{...sa,s:84});
+A('fut',13,1060,'fusee','🚀','Fusée réutilisable','Elle décolle, puis revient se poser. Ça fait du bruit, mais quel spectacle.',['Bonheur +2 %'],600,4,['spa'],ex);
+A('lun',13,1400,'lune','🌕','Voyage vers la Lune','Trois habitants de ta ville y marchent.',['Bonheur +4 %'],900,4,['fut'],ex);
+A('mus',22,1530,'etoile','🏛️','Musée de l\'espace','On y voit la capsule et des pierres de Lune.',['Bonheur +3 %'],300,2,['lun'],{...ex,cote:1});
+A('bas',13,1790,'coupole','🏕️','Base lunaire','Une petite équipe y vit toute l\'année.',['Bonheur +3 %','Recherches 5 % plus rapides'],1400,5,['lun'],ex);
+A('mar',13,2180,'saturne','🔴','Une ville sur Mars','Ta ville a maintenant une petite sœur, sur une autre planète.',['Bonheur +8 %'],2500,7,['bas'],{...ex,s:84});
 // les autres branches : une esquisse, pour voir la place qu'elles prendront
 const Q={con:['immeuble','🏗️',[['Ville haute','🏙️','immeuble'],['Ville basse et verte','🏡','maison']]],tra:['tram','🚏',[['Tram et vélos','🚋','tram'],['Voitures autonomes','🚗','roue']]],vie:['coeur','🎈',[['Santé','🏥','coeur'],['Culture','🎭','etoile'],['Sécurité','🚓','bouclier']]],eau:['goutte','🚰',[['Eau réutilisée','🔄','boucle'],['Rivière vivante','🐟','goutte']]],env:['arbre','🌿',[['Nature sauvage','🦌','arbre'],['Nature aménagée','⛲','feuille']]],dec:['boucle','🗑️',[['Tout recycler','♻️','boucle'],['Chauffer la ville','🔥','flamme']]]};
 Object.entries(Q).forEach(([b,q])=>{const m={b,flou:1,e:[],t:''};noeud({...m,id:b+0,a:0,r:330,f:q[0],i:q[1],n:'Début de la branche',req:[]});noeud({...m,id:b+1,a:-3,r:640,f:'puce',i:'❔',n:'À imaginer',req:[b+0]});
  const k=q[2].length;q[2].forEach((c,i)=>{const a=(i-(k-1)/2)*(k>2?15:21);noeud({...m,id:b+'c'+i,a,r:1030,f:c[2],i:c[1],n:c[0],req:[b+1],idee:1});noeud({...m,id:b+'d'+i,a:a*1.02,r:1400,f:['puce','roue','etoile'][i],i:'❔',n:'À imaginer',req:[b+'c'+i]});noeud({...m,id:b+'e'+i,a:a*.97,r:1780,f:['etoile','soleil','tour'][i],i:'❔',n:'À imaginer',req:[b+'d'+i]})})});
-const CH={nuc:'le nucléaire',ren:'le renouvelable',fos:'les énergies fossiles'},SP={so:'le soleil',ve:'le vent',ea:'l\'eau',ge:'la chaleur de la terre'};
+const CH={nuc:'le nucléaire',ren:'le renouvelable',fos:'les énergies fossiles',sat:'les satellites',exp:'l\'exploration'},SP={so:'le soleil',ve:'le vent',ea:'l\'eau',ge:'la chaleur de la terre'};
 // ------------------------------------------------ la partie d'essai
 let S={fait:['res'],cours:null,t:0};
-const fait=i=>S.fait.includes(i),pris=k=>{const o=N.find(o=>o[k]&&(fait(o.id)||S.cours===o.id));return o&&o[k]};
-const ferme=o=>(o.ch&&pris('ch')&&pris('ch')!==o.ch)||(o.sp&&pris('sp')&&pris('sp')!==o.sp);
+const fait=i=>S.fait.includes(i),pris=(k,q)=>{const o=N.find(o=>o.b===q.b&&o[k]&&(fait(o.id)||S.cours===o.id));return o&&o[k]};
+const ferme=o=>(o.ch&&pris('ch',o)&&pris('ch',o)!==o.ch)||(o.sp&&pris('sp',o)&&pris('sp',o)!==o.sp);
 const pret=o=>!o.flou&&!fait(o.id)&&!ferme(o)&&o.req.every(fait)&&(!o.ou||o.ou.some(fait));
 const etat=o=>o.flou?'flou':fait(o.id)?'fait':S.cours===o.id?'cours':ferme(o)?'ferme':pret(o)?'pret':'loin';
 // ------------------------------------------------ dessin : décor
@@ -158,24 +177,24 @@ function image(now){const dt=Math.min(.1,(now-avant)/1000);avant=now;const t=cal
  for(const o of N){if(vu(o.x,o.y,60))medaillon(o,etat(o),t)}
  if(eclat){const q=(now-eclat.t)/900;if(q>1)eclat=null;else{g.globalAlpha=1-q;g.strokeStyle=eclat.o.c;g.lineWidth=10*(1-q);g.beginPath();g.arc(eclat.o.x,eclat.o.y,40+q*190,0,7);g.stroke()}}
  const pv=Math.min(1,Math.max(0,(z-.3)/.1));if(pv>0)for(const o of N){if(!vu(o.x,o.y,60))continue;const e=etat(o),k={fait:1,cours:1,pret:1,loin:.72,flou:.55,ferme:.3}[e]*pv,p=Math.max(23,12.5/z),l=couper(o.n);l.forEach((w,i)=>mot(w,o.x,o.y+o.s*1.35+p*1.15+i*p*1.05,p,mix(o.c,'#FFFFFF',e==='loin'||e==='flou'?.35:.55),k))}
- const bv=1-Math.min(1,Math.max(0,(z-.27)/.09));if(bv>0)for(const b of B){const p=pol(b.a,b.id==='ene'?1500:W<500?1190:1480);mot(b.n,p.x,p.y,Math.max(74,Math.min(20,W/21)/z),mix(b.c,'#FFFFFF',.35),bv)}
+ const bv=1-Math.min(1,Math.max(0,(z-.27)/.09));if(bv>0)for(const b of B){const p=pol(b.a,b.id==='ene'?1500:b.id==='ast'?1900:W<500?1190:1480);mot(b.n,p.x,p.y,Math.max(74,Math.min(20,W/21)/z),mix(b.c,'#FFFFFF',.35),bv)}
  requestAnimationFrame(image)}
 let eclat=null;
 // ------------------------------------------------ fiche et barre du haut
 const eur=k=>k>=1000?(k/1000).toLocaleString('fr-FR')+' M€':k+' 000 €';
 function barre(){const o=S.cours&&V[S.cours];$('et').textContent=o?o.i+' '+o.n:'Aucune recherche en cours';$('es').textContent=o?`Encore ${Math.max(1,Math.ceil(o.j-S.t))} jour${Math.ceil(o.j-S.t)>1?'s':''}`:'Touche un médaillon qui brille';$('ej').style.width=o?S.t/o.j*100+'%':'0'}
 function fiche(o){sel=o;const f=$('fiche');if(!o){f.classList.remove('on');return}const e=etat(o);
- $('ou').textContent=o.br.n+(o.ch?' · '+{nuc:'nucléaire',ren:'renouvelable',fos:'fossile'}[o.ch]:'')+(o.cote?' · facultatif':'');$('ou').style.color=`color-mix(in srgb,${o.c} 45%,#3A2412)`;$('nom').textContent=o.n;$('txt').textContent=o.flou?(o.idee?'Une idée de chemin, à valider ensemble.':'Cette place attend ton idée.'):o.t;
+ $('ou').textContent=o.br.n+(o.ch?' · '+{nuc:'nucléaire',ren:'renouvelable',fos:'fossile',sat:'satellites',exp:'exploration'}[o.ch]:'')+(o.cote?' · facultatif':'');$('ou').style.color=`color-mix(in srgb,${o.c} 45%,#3A2412)`;$('nom').textContent=o.n;$('txt').textContent=o.flou?(o.idee?'Une idée de chemin, à valider ensemble.':'Cette place attend ton idée.'):o.t;
  $('eff').replaceChildren(...o.e.map(t=>{const s=document.createElement('span');s.textContent=t;if(/(Bonheur|Air) −/.test(t))s.className='m';return s}));$('prix').textContent='';if(!o.flou)for(const t of['💶 '+eur(o.p),'⏳ '+o.j+' jour'+(o.j>1?'s':'')]){const s=document.createElement('span');s.textContent=t;$('prix').append(s)}
  const b=$('go');b.hidden=!!o.flou;let av='';const manque=o.flou?[]:o.req.filter(i=>!fait(i));
- if(e==='pret'&&o.ch&&!pris('ch'))av='Choix définitif : '+Object.keys(CH).filter(k=>k!==o.ch).map(k=>CH[k]).join(' et ')+' se fermeront pour toujours.';else if(e==='pret'&&o.sp&&!pris('sp'))av='Choix définitif : tu perfectionnes '+SP[o.sp]+'. Tes autres installations restent en place, mais ne s\'amélioreront plus.';
+ if(e==='pret'&&o.ch&&!pris('ch',o))av='Choix définitif : '+(q=>q.map(k=>CH[k]).join(' et ')+(q.length>1?' se fermeront':CH[q[0]].startsWith('les ')?' se fermeront':' se fermera')+' pour toujours.')([...new Set(N.filter(q=>q.b===o.b&&q.ch&&q.ch!==o.ch).map(q=>q.ch))]);else if(e==='pret'&&o.sp&&!pris('sp',o))av='Choix définitif : tu perfectionnes '+SP[o.sp]+'. Tes autres installations restent en place, mais ne s\'amélioreront plus.';
  $('av').textContent=av;$('av').hidden=!av;b.disabled=e!=='pret'||!!S.cours;
- b.textContent=e==='fait'?'✓ Recherche terminée':e==='cours'?'En cours…':e==='ferme'?(o.sp&&pris('ch')===o.ch?'Fermé : tu perfectionnes '+SP[pris('sp')]:'Fermé : tu as choisi un autre chemin'):e==='loin'?'Il faut d\'abord : '+(manque.length?V[manque[0]].n:'une spécialité au niveau 2'):S.cours?'Une seule recherche à la fois':av?'Choisir ce chemin':'Lancer la recherche';f.classList.add('on')}
+ b.textContent=e==='fait'?'✓ Recherche terminée':e==='cours'?'En cours…':e==='ferme'?(o.sp&&pris('ch',o)===o.ch?'Fermé : tu perfectionnes '+SP[pris('sp',o)]:'Fermé : tu as choisi un autre chemin'):e==='loin'?'Il faut d\'abord : '+(manque.length?V[manque[0]].n:'une spécialité au niveau 2'):S.cours?'Une seule recherche à la fois':av?'Choisir ce chemin':'Lancer la recherche';f.classList.add('on')}
 $('go').onclick=()=>{if(!sel||!pret(sel)||S.cours)return;S.cours=sel.id;S.t=0;barre();fiche(null)};
 $('x').onclick=()=>fiche(null);$('raz').onclick=()=>{S={fait:['res'],cours:null,t:0};fiche(null);barre();vers(0,-640,zoom0())};
 // ------------------------------------------------ gestes
-const zoom0=()=>Math.max(.42,Math.min(.62,H/1500)),ZM=()=>Math.min(W,H)/5400,vers=(x,y,z)=>{but.x=x;but.y=y;but.z=z;suivi=true};
-const doigts=new Map();let bouge=0,ecart=0;const borne=()=>{cam.x=Math.max(-2700,Math.min(2700,cam.x));cam.y=Math.max(-3000,Math.min(2300,cam.y))};
+const zoom0=()=>Math.max(.42,Math.min(.62,H/1500)),ZM=()=>Math.min(W,H)/5600,vers=(x,y,z)=>{but.x=x;but.y=y;but.z=z;suivi=true};
+const doigts=new Map();let bouge=0,ecart=0;const borne=()=>{cam.x=Math.max(-2700,Math.min(2700,cam.x));cam.y=Math.max(-3000,Math.min(2500,cam.y))};
 function zoom(k,x,y){const z=Math.max(ZM(),Math.min(1.5,cam.z*k)),wx=cam.x+(x-W/2)/cam.z,wy=cam.y+(y-H/2)/cam.z;cam.z=z;cam.x=wx-(x-W/2)/z;cam.y=wy-(y-H/2)/z;borne()}
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);doigts.set(e.pointerId,[e.clientX,e.clientY]);suivi=false;if(doigts.size===1)bouge=0;ecart=0});
 cv.addEventListener('pointermove',e=>{const p=doigts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];doigts.set(e.pointerId,[e.clientX,e.clientY]);bouge+=Math.abs(dx)+Math.abs(dy);if(doigts.size===1){cam.x-=dx/cam.z;cam.y-=dy/cam.z;borne()}else{const[a,b]=[...doigts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);cam.x-=dx/2/cam.z;cam.y-=dy/2/cam.z;if(ecart)zoom(d/ecart,(a[0]+b[0])/2,(a[1]+b[1])/2);ecart=d}});
@@ -183,7 +202,7 @@ const fin=e=>{const seul=doigts.size===1;doigts.delete(e.pointerId);ecart=0;if(e
 cv.addEventListener('wheel',e=>{e.preventDefault();suivi=false;zoom(Math.exp(-e.deltaY*.0016),e.clientX,e.clientY)},{passive:false});
 function touche(x,y){const wx=cam.x+(x-W/2)/cam.z,wy=cam.y+(y-H/2)/cam.z;if(cam.z<.3){const r=Math.hypot(wx,wy);if(r<200)return vers(0,0,zoom0());const a=(Math.atan2(wx,-wy)/R+360)%360,b=B.reduce((m,b)=>{const d=Math.abs((a-b.a+540)%360-180);return d<m[0]?[d,b]:m},[999])[1],p=pol(b.a,640);return vers(p.x,p.y,zoom0())}
  let m=Math.max(75,30/cam.z),o=null;for(const q of N){const d=Math.min(Math.hypot(q.x-wx,q.y-wy),Math.hypot(q.x-wx,q.y+q.s*1.35+30-wy));if(d<m){m=d;o=q}}fiche(o);if(o){const cote=W>H&&W>=600;vers(o.x+(cote?170/cam.z:0),o.y+(cote?0:130/cam.z),Math.max(cam.z,.42))}}
-$('plus').onclick=()=>vers(cam.x,cam.y,Math.min(1.5,cam.z*1.45));$('moins').onclick=()=>vers(cam.x,cam.y,Math.max(ZM(),cam.z/1.45));$('tout').onclick=()=>{fiche(null);vers(0,-420,Math.min(W/4300,H/5300))};
+$('plus').onclick=()=>vers(cam.x,cam.y,Math.min(1.5,cam.z*1.45));$('moins').onclick=()=>vers(cam.x,cam.y,Math.max(ZM(),cam.z/1.45));$('tout').onclick=()=>{fiche(null);vers(0,-330,Math.min(W/4300,H/5500))};
 addEventListener('keydown',e=>{if(e.key==='Escape')fiche(null)});addEventListener('resize',taille);
 function debut(d){if(d&&d.fait)S=d;taille();cam.z=but.z=zoom0();barre();requestAnimationFrame(image)}
 window.claude?.hot?.snapshot(()=>S);window.claude?.hot?.ready?window.claude.hot.ready(debut):debut(window.claude?.hot?.data);
