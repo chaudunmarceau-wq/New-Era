@@ -2964,7 +2964,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v209</div>
+      <div class="menu-foot">Prototype · v210</div>
     </div>
   </div>
 
@@ -8956,6 +8956,7 @@ function adoptGame(data, slot){
   if(game.mesures && game.planV !== 4) VilleBase.resserrer();
   if(game.mesures){ let n = 0; game.buildings.forEach(b => { if(b.type === 'potager'){ b.type = b.id % 10 < 6 ? 'house' : 'fr_bourg'; b.r = b.id % 2; b.constructionEnd = null; n++; } }); if(n){ Housing.invalidate(); Power.invalidate(); } }
   if(game.mesures) Sites.reunir();
+  if(game.mesures) Poteaux.refaire();
   if(game.mesures && typeof Services !== 'undefined') Services.maj();
   Champs.init();
   Nouv.init();
@@ -10786,7 +10787,7 @@ const Quartier = {
     P.routes.forEach(([u, v, t]) => met(t || 'road', u, v)); P.maisons.forEach(m => met(m.t, m.u, m.v, { r: m.r })); P.potagers.forEach(([u, v]) => met('potager', u, v));
     const coupe = new Set(game.cleared || []); cases.forEach(c => { const [u, v] = c.split(',').map(Number); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++) coupe.add((u + a) + ',' + (v + b)); }); game.cleared = [...coupe];
     if(Array.isArray(game.terrains)){ const own = new Set(game.terrains); cases.forEach(c => { const [u, v] = c.split(',').map(Number); own.add(Terrain.lotDe(u, v)); }); game.terrains = [...own]; Terrain._t = null; if(Array.isArray(game.champs)) game.champs = game.champs.filter(x => !own.has(String(x).split('|')[0])); Champs._m = null; }
-    q.cases = cases; q.u = P.centre[0]; q.v = P.centre[1]; delete q.attend; delete q.redo; roadStamp++; Housing.invalidate(); Power.invalidate();
+    q.cases = cases; q.u = P.centre[0]; q.v = P.centre[1]; delete q.attend; delete q.redo; roadStamp++; Housing.invalidate(); Power.invalidate(); Poteaux.refaire();
     return P;
   },
   // la nuit : ce qui est fini est livré
@@ -12766,7 +12767,7 @@ const Ciel = {
     g.setTransform(q, 0, 0, q, 0, 0);
     this.g = g;
     // (de loin, les arbres sont trop petits pour qu'on voie une fenêtre au travers)
-    this.arbres = game.camera.scale >= 0.7 && !Fond.geste();
+    this.arbres = game.camera.scale >= (Fond.geste() ? 0.95 : 0.7);      // (v210) même quand on déplace la vue de près
   },
   // (changer de mode de fusion à chaque arbre coûterait cher : on ne le fait que s'il le faut)
   mode(op){ if(this.op !== op){ this.g.globalCompositeOperation = op; this.op = op; } },
@@ -20641,6 +20642,30 @@ function drawCanalTile(u, v, scale, set, b, open){
 // ------------------------------------------------------- Lignes aériennes --
 function gridTop(n, scale){ return (defOf(n).height || 14) * scale * 0.92; }
 
+// (v210) les poteaux de la ville : un tous les trois cases environ, sur le trottoir de la départementale, jamais au milieu d'une rue.
+// La ligne se refait quand les rues changent ; ceux des parties d'avant, plantés n'importe où, s'en vont.
+const Poteaux = {
+  V: -0.6,
+  actif(){ return !!(game && game.mesures && world && world.highway && world.highway.pts); },
+  refaire(){
+    if(!this.actif()) return;
+    const hv = Math.round(world.highway.pts[0].v), R = new Set(), S = CONFIG.mapSize, L = [];
+    game.buildings = game.buildings.filter(b => { if(b.type === 'poteau') return false; if(defOf(b).kind === 'road') R.add(Math.round(b.u) + ',' + Math.round(b.v)); return true; });
+    const bon = u => u >= 1 && u <= S - 2 && onHighway(u, hv) && !R.has(u + ',' + (hv - 1)) && !onHighway(u, hv - 1) && !inRiver(u, hv - 1);
+    for(let t = 1; t < S - 1; t += 3){ const u = [t, t + 1, t - 1].find(bon); if(u != null && !(L.length && u - L[L.length - 1] < 2)) L.push(u); }
+    L.forEach(u => game.buildings.push({ id: game.nextId++, type: 'poteau', u: u + 0.25, v: hv + this.V, constructionEnd: null, depart: true }));
+    game.ligneDepart = true; this._f = null; Power.invalidate();
+  },
+  // les fils : d'un poteau au suivant, et jusqu'au pylône d'arrivée
+  fils(){
+    if(this._f && this._f.s === gridStamp && this._f.n === game.buildings.length) return this._f.L;
+    const P = game.buildings.filter(b => b.type === 'poteau').sort((a, b) => a.u - b.u), L = [];
+    for(let i = 1; i < P.length; i++) if(P[i].u - P[i - 1].u < 14) L.push([P[i - 1], P[i]]);
+    const py = game.buildings.find(b => defOf(b).edgeOnly); if(py && P.length) L.push([py, py.u < CONFIG.mapSize / 2 ? P[0] : P[P.length - 1]]);
+    this._f = { s: gridStamp, n: game.buildings.length, L }; return L;
+  }
+};
+
 function drawGridLines(cam){
   if(game && game.mesures && Labo.fait('lig')) return;       // (v196) les lignes sont enterrées
   const g = Power.compute();
@@ -20655,7 +20680,7 @@ function drawGridLines(cam){
     ctx.quadraticCurveTo((p.x+q.x)/2 + dx, (p.y+q.y)/2 + sag, q.x + dx, q.y);
     ctx.stroke();
   };
-  g.links.forEach(([a, b]) => {
+  (Poteaux.actif() ? Poteaux.fils() : g.links).forEach(([a, b]) => {
     const A = sp(a.u, a.v), B = sp(b.u, b.v);
     const pa = { x:A.x, y:A.y - gridTop(a, sc) }, pb = { x:B.x, y:B.y - gridTop(b, sc) };
     const sag = 4.5*sc;
@@ -22620,6 +22645,7 @@ const Atlas = {
     const a0 = ctx.globalAlpha; if(alpha != null) ctx.globalAlpha = a0 * alpha;
     ctx.drawImage(n.c, x - e.m[2] * r * f, y - e.m[3] * r * f, n.w * f, n.h * f);
     ctx.globalAlpha = a0;
+    if(typeof Ciel !== 'undefined' && Ciel.g && alpha == null && !FOND_CACHE && !SPRITE2D) Ciel.masque(n.c, x - e.m[2] * r * f, y - e.m[3] * r * f, n.w * f, n.h * f);
     return true;
   },
   // le rotor d'une éolienne : 8 images pour un tiers de tour, fondues l'une dans l'autre
@@ -31489,8 +31515,8 @@ const VilleBase = {
       game.terrains.forEach(id => { const c = Terrain.cadre(id); for(let u = Math.ceil(c.u0); u < c.u1; u++) for(let v = Math.ceil(c.v0); v < c.v1; v++) if(rng() >= 0.12 && !inRiver(u, v)) coupe.add(u + ',' + v); });
     }
     neufs.forEach(b => { if(defOf(b).kind === 'road') return; const st = streetSide(b.u, b.v, fpB(b), b.type); if(st) b.r = st.dir; });
-    game.cleared = [...coupe]; Housing._tm = null; Housing.invalidate(); Power.invalidate();
-    World.build(game.seed, B, game.cleared, game.planted);
+    game.cleared = [...coupe]; Housing._tm = null; Housing.invalidate(); Power.invalidate(); Poteaux.refaire();
+    World.build(game.seed, game.buildings, game.cleared, game.planted);
     game.population = Housing.target(); game.centre = { u: u0, v: hv + 2 };
     game.etoilesOn = true; game.etoilesMax = Math.max(1, game.etoilesMax || 0);
   },
