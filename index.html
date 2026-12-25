@@ -8953,7 +8953,8 @@ function adoptGame(data, slot){
   poserLigneDepart();
   Terrain.init();
   if(game.mesures) Budget.convertir();
-  if(game.mesures && game.planV !== 3) VilleBase.resserrer();
+  if(game.mesures) Mesures.recaler(Jour.minuitApres(Date.now()));
+  if(game.mesures && game.planV !== 4) VilleBase.resserrer();
   if(game.mesures && typeof Services !== 'undefined') Services.maj();
   Champs.init();
   Nouv.init();
@@ -9343,8 +9344,8 @@ const Ecoles = {
     Object.keys(this.PAR).forEach(id => {
       const m = Mesures.de(id);
       if(!m || (!m.fixe && !Mesures.prise(id)) || this.nb(id) >= this.faut(id)) return;
-      const t = this.TYPE[id], fp = m.fp || 2, x = { constructionEnd: M + JOUR_MS, debutChantier: M, duree: JOUR_MS, service: id };
-      if(Services.poser(t, fp, 6, 45, x) || Services.poserCalme(t, fp, id, x)) out.push([m.ico + ' ' + (id === 'ecole_village' ? 'Une nouvelle école' : `Un nouveau ${this.NOMS[id][0]}`), 'la ville a grandi · chantier aujourd\'hui, ouverture demain']);
+      const t = this.TYPE[id], fp = m.fp || 2, x = { constructionEnd: null, service: id };
+      if(Services.poser(t, fp, 6, 45, x) || Services.poserCalme(t, fp, id, x)) out.push([m.ico + ' ' + (id === 'ecole_village' ? 'Une nouvelle école' : `Un nouveau ${this.NOMS[id][0]}`), 'la ville a grandi : ouverture ce matin']);
     });
     return out;
   },
@@ -9400,7 +9401,7 @@ const Sites = {
     if(q === 'nb' && !Services.chercherCalme(this.FP[id], id)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast("Plus de place libre dans la commune pour en construire un autre."); return; }
     const [k, p] = this.cle(m, q), M1 = Jour.minuitApres(Date.now());
     r[k] = this.effectif(m, q, r);
-    r[p] = { n: r[k] + 1, chantier: M1, debut: M1 + JOUR_MS, du: cout };
+    r[p] = { n: r[k] + 1, chantier: M1, debut: M1, du: cout };
     this.reprix(m);
     UI.toast(`${m.ico} C'est décidé : ${fmtMoneyShort(cout)} payés à minuit, chantier demain. Tu peux encore annuler aujourd'hui.`);
     if(typeof Son !== 'undefined') Son.joue('pose');
@@ -9421,11 +9422,12 @@ const Sites = {
       const L = this.quoi(m).map(q => [q, this.cle(m, q)[1]]).filter(([q, p]) => r[p] && r[p].du), nom = m.ico + ' ' + this.TITRE[m.id];
       if(L.length){
         const tot = L.reduce((n, [q, p]) => n + r[p].du, 0);
-        if(payer(tot)){ L.forEach(([q, p]) => { delete r[p].du; }); out.push([nom, `${fmtMoneyShort(tot)} payés · chantier aujourd'hui`]); }
+        if(payer(tot)){ L.forEach(([q, p]) => { delete r[p].du; }); out.push([nom, `${fmtMoneyShort(tot)} payés`]); }
         else { L.forEach(([q, p]) => { delete r[p]; }); out.push([nom, 'travaux abandonnés : la caisse ne suffit plus']); }
       }
       // ce qui est terminé
       this.quoi(m).forEach(q => { const [k, p] = this.cle(m, q), P = r[p]; if(!P || P.debut > M + 60000) return;
+        if(q === 'nb' && !P.pose) Services.poserCalme(Budget.NUIS_TYPE[m.id], this.FP[m.id], m.id, { constructionEnd: null, service: m.id });
         r[k] = P.n; delete r[p];
         out.push([nom, q === 'nb' ? `${P.n} ${this.MOT[m.id][1]} en service` : q === 'q' ? `qualité du traitement : ${Math.round((P.n + 1) * Mesures.STATION.pas * 100)} %` : 'agrandissement terminé']); });
     });
@@ -9452,7 +9454,7 @@ const Sites = {
     const seg = (n, tot, cours) => `<div style="display:flex;gap:3px;margin:6px 0">${Array.from({ length: tot }, (_, i) => `<span style="flex:1;height:10px;border-radius:4px;background:${i < n ? '#2F9D5C' : i === n && cours ? '#E8A03A' : 'rgba(90,70,40,.18)'}"></span>`).join('')}</div>`;
     const bas = (q, quoi, fini) => { const P = this.attente(m, q, r);
       if(P && P.du) return `<div class="attente tap" data-site-non="${m.id}|${q}">${quoi(P.n)} · ${eur(P.du)} à minuit<small>toucher pour annuler</small></div>`;
-      if(P) return `<div class="attente">${quoi(P.n)} : ${Date.now() >= P.chantier ? 'prêt demain' : 'prêt après-demain'}</div>`;
+      if(P) return `<div class="attente">${quoi(P.n)} : prêt demain</div>`;
       if(this.max(m, q, V)) return `<div class="ok">✓ ${fini}</div>`;
       const c = this.prix(m, q); return `<div class="go${Budget.peutFinancer(c + Mesures.du()) ? '' : ' off'}" data-site="${m.id}|${q}">${quoi(S[q] + 1)} · ${eur(c)}</div>`; };
     const bloc = (t, corps, d, b) => `<div style="background:rgba(120,90,40,.08);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px"><div style="font-weight:900">${t}</div>${corps}<div class="d">${d}</div>${b}</div>`;
@@ -9510,7 +9512,7 @@ const Reseau = {
     if(!Budget.peutFinancer(du)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(du)); return; }
     if(!t.ordre) t.ordre = this.ordre();
     const M1 = Jour.minuitApres(Date.now());
-    t.cours = { du: this.COUT, chantier: M1, debut: M1 + JOUR_MS };
+    t.cours = { du: this.COUT, chantier: M1, debut: M1 };
     if(typeof Son !== 'undefined') Son.joue('pose');
     UI.toast(`🚧 Tranche ${t.n + 1} sur ${this.N} décidée. ${fmtMoneyShort(this.COUT)} payés à minuit, chantier demain. Tu peux encore annuler aujourd'hui.`);
     SaveSystem.saveCurrent(); UI.refreshHud(); Mesures.rendre();
@@ -9525,7 +9527,7 @@ const Reseau = {
     payer = payer || (x => !!Budget.financer(x));
     const t = this.etat(), c = t.cours, out = []; if(!c) return out;
     if(c.du){
-      if(payer(c.du)){ out.push(["🚧 Réseau d'eau", `tranche ${t.n + 1} : ${fmtMoneyShort(c.du)} payés · chantier aujourd'hui`]); delete c.du; }
+      if(payer(c.du)){ out.push(["🚧 Réseau d'eau", `tranche ${t.n + 1} : ${fmtMoneyShort(c.du)} payés`]); delete c.du; }
       else { delete t.cours; out.push(["🚧 Réseau d'eau", 'tranche abandonnée : la caisse ne suffit plus']); return out; }
     }
     if(c.debut <= M + 60000){
@@ -9544,7 +9546,7 @@ const Reseau = {
     if(n < this.N){ const W2 = Budget.eau('reseau'); eff.push(`prochaine tranche : ${Math.round(W2.rend * 100)} %, −${Math.round(W.cout - W2.cout)} € par mois`); }
     const bout = n >= this.N ? '<div class="ok">✓ Réseau neuf</div>'
       : !c ? `<div class="go${Budget.peutFinancer(this.COUT + Mesures.du()) ? '' : ' off'}" data-tranche="1">Tranche ${n + 1} · ${eur(this.COUT)}</div>`
-      : c.du ? `<div class="attente tap" data-tranche-non="1">Tranche ${n + 1} décidée · ${eur(c.du)} payés à minuit<small>toucher pour annuler (jusqu'à minuit)</small></div>`
+      : c.du ? `<div class="attente tap" data-tranche-non="1">Tranche ${n + 1} : faite demain · ${eur(c.du)}<small>toucher pour annuler (jusqu'à minuit)</small></div>`
       : `<div class="attente tap" data-voir="reseau">Tranche ${n + 1} en chantier<small>toucher pour voir les travaux</small></div>`;
     return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div style="display:flex;gap:3px;margin:2px 0">${seg}</div><div class="e">${eff.join(' · ')}</div>${bout}</div>`;
   },
@@ -9972,7 +9974,7 @@ const Services = {
   // une construction votée : posée en chantier pour demain, en service après-demain
   chantier(id){
     const r = Budget.etat().mesures[id];
-    return r && r.chantier ? { constructionEnd: r.debut, debutChantier: r.chantier, duree: JOUR_MS, service: id } : {};
+    return r && r.chantier ? { constructionEnd: null, service: id } : {};
   },
   poser(type, n, dmin, dmax, extra){
     const face = defOf({ type }).kind !== 'ne_deco' && Atlas.nVues(type) < 4;
@@ -10213,7 +10215,7 @@ const Calme = {
 const Trame = {
   X: [0, 8, 17, 26, 35, 44, 53, 62, 71, 80, 89, 98, 107, 116, 125],
   // (v199) les villes compactes : des îlots plus petits, chacun traversé par une ruelle ; plus aucune case loin d'une rue
-  compacte(){ return !!(game && game.planV === 3); },
+  compacte(){ return !!(game && game.planV >= 3); },
   get D(){ return this.compacte() ? [6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72, 78, 84, 90] : [7, 13, 20, 27, 34, 41, 48, 55, 62, 69, 76, 83, 90]; },
   AVX: [0, 35, 71, 107], get AVD(){ return this.compacte() ? [18, 36, 54] : [20, 41, 62]; },      // avenues et boulevards : rues avec trottoirs
   get PLACES(){ return this.compacte() ? ['17,18', '35,6', '26,36', '53,18', '71,6', '44,36', '8,48'] : ['17,20', '35,7', '26,34', '53,20', '71,7', '44,41', '8,48']; },
@@ -10281,7 +10283,7 @@ const Trame = {
 const Alignement = {
   ESS: ['tilleul', 'platane', 'erable', 'tilleul', 'merisier', 'charme'],
   BASE: 0.6,
-  actif(){ return !!(game && game.mesures && game.planV === 3); },
+  actif(){ return !!(game && game.mesures && game.planV >= 3); },
   h(a, b, c){ const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x); },
   // toutes les places possibles, dans l'ordre où on les remplit (toujours le même)
   places(){
@@ -10296,27 +10298,63 @@ const Alignement = {
     R.forEach((hw, c) => { const [u, v] = c.split(',').map(Number);
       [[1, 0], [0, 1]].forEach(([p, q]) => {
         // deux cases de rue qui se suivent, bien droites, et de chaque côté deux parcelles bâties : l'arbre va entre les deux façades
-        if((q ? v : u) & 1 || !R.has(k(u + p, v + q)) || !R.has(k(u - p, v - q)) || !R.has(k(u + 2 * p, v + 2 * q))) return;
+        const imp = (u + v) & 1; if(!R.has(k(u + p, v + q)) || hw && !(q ? v : u) & 1) return;
         [1, -1].forEach(s => { const a = [u + q * s, v + p * s], b = [a[0] + p, a[1] + q];
           if(R.has(k(...a)) || R.has(k(...b)) || !B.has(k(...a)) && !B.has(k(...b)) || bouche.has(k(...a)) || bouche.has(k(...b))) return;
           const rue = q ? u * 13 : v * 17, ess = this.ESS[Math.floor(this.h(rue, Math.round((q ? v : u) / 9), 1) * this.ESS.length)];
-          L.push({ u: u + p / 2 + q * s * 0.47, v: v + q / 2 + p * s * 0.47, sp: ess, o: this.h(u, v, 5 + s + p * 3) + (hw ? -0.25 : 0) }); });
+          L.push({ u: u + p / 2 + q * s * 0.47, v: v + q / 2 + p * s * 0.47, sp: ess, o: this.h(u, v, 5 + s + p * 3) + (hw ? -0.25 : 0) + (imp ? 2 : 0) }); });
       }); });
     return L.sort((a, b) => a.o - b.o);
   },
   extra(){ return Math.max(0, game.arbresRue || 0); },
   planter(){
     if(!this.actif() || !world) return;
-    const P = this.places(), n = Math.min(P.length, Math.round(P.length * this.BASE) + this.extra());
+    const P = this.places(), pairs = P.filter(z => z.o < 1.5).length, n = Math.min(P.length, Math.round(pairs * 1.5), Math.round(pairs * this.BASE) + this.extra());
     for(let i = 0; i < n; i++){ const p = P[i], g = this.h(p.u, p.v, 9);
       world.decor.push({ t: 'tree', u: p.u, v: p.v, sp: SPECIES_OK(p.sp), size: 0.6 + g * 0.1, bucket: 0, tone: Math.floor(g * 3), planted: true, edge: true, rue: true, born: null }); }
     world.decor.sort((a, b) => (a.u + a.v) - (b.u + b.v));
   }
 };
 const SPECIES_OK = sp => typeof SPECIES !== 'undefined' && SPECIES[sp] ? sp : 'charme';
+// (v200) La ville en îlots : chaque pâté de maisons a sa forme et sa taille, les rues les contournent, tournent, se rejoignent à trois.
+// Tout le plan de la commune est connu d'avance (il ne dépend que de la graine) et s'ouvre îlot par îlot autour de la place.
+// x le long de la départementale, d en s'en éloignant.
+const Ilots = {
+  GX: 6.2, GD: 5.2, _c: null,
+  h(a, b, c){ const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + ((game && game.seed || 7) % 89) * 1.7) * 43758.5453; return x - Math.floor(x); },
+  // la ruelle de la mairie, de la place à la rue voisine
+  fixe(x, d){ return d === 3 && x >= 4 && x <= 7; },
+  plan(){
+    const S = CONFIG.mapSize, hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || S / 2), cle = [game.seed, S, hv, u0].join();
+    if(this._c && this._c.cle === cle) return this._c;
+    const X0 = 3 - u0, X1 = S - 4 - u0, D0 = 3 - hv, D1 = S - 4 - hv, k = (x, d) => x + ',' + d, germes = new Map();
+    const germe = (s, r, i) => { const c = s + '|' + r + '|' + i; let g = germes.get(c); if(!g){ const h = n => this.h(i * 3.1 + r * 17.3 * s, r + s * 0.5, n), a = h(3) * Math.PI, e = 1 + h(4) * 0.35;
+      g = { c, x: (i + (r & 1 ? 0.5 : 0)) * this.GX + (h(1) - 0.5) * 3.6, d: s * (3.1 + r * this.GD + (r ? (h(2) - 0.5) * 2.8 : 0)), ca: Math.cos(a), sa: Math.sin(a), e }; germes.set(c, g); } return g; };
+    const nom = (x, d) => { const s = d < 0 ? -1 : 1; if(s > 0 && x >= 1 && x <= 8 && d <= 6) return 'C'; const dd = s * Math.max(3, Math.abs(d)), r0 = Math.round((Math.abs(dd) - 3.1) / this.GD), i0 = Math.round(x / this.GX); let b = null, bs = 1e9;
+      for(let r = Math.max(0, r0 - 1); r <= r0 + 1; r++) for(let i = i0 - 2; i <= i0 + 1; i++){ const g = germe(s, r, i), p = x - g.x, q = dd - g.d, m = p * g.ca + q * g.sa, n = -p * g.sa + q * g.ca, t = m * m / (g.e * g.e) + n * n * g.e; if(t < bs){ bs = t; b = g; } }
+      return b.c; };
+    const lab = new Map(); for(let x = X0; x <= X1 + 1; x++) for(let d = D0; d <= D1 + 1; d++) if(d) lab.set(k(x, d), nom(x, d));
+    const rue = new Set();
+    for(let x = X0; x <= X1; x++) for(let d = D0; d <= D1; d++){ if(!d) continue; const a = lab.get(k(x, d)), dif = (p, q) => q !== 0 && lab.get(k(p, q)) !== a;
+      if(this.fixe(x, d) || dif(x + 1, d) || d !== -1 && (dif(x, d + 1) || dif(x + 1, d + 1))) rue.add(k(x, d)); }
+    // pas de plaques de goudron : là où la rue fait deux cases de large, on rend à l'îlot ce qui ne sert pas à passer
+    const R8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]], rt = (x, d) => d === 0 || rue.has(k(x, d));
+    for(let t = 0; t < 3; t++) [...rue].forEach(c => { const [x, d] = c.split(',').map(Number); if(this.fixe(x, d) || x === 0 && d > 0 && d < 7) return; const N = R8.map(([p, q]) => rt(x + p, d + q));
+      if(![0, 2, 4, 6].some(i => N[i] && N[(i + 1) % 8] && N[(i + 2) % 8])) return;
+      let n = 0; for(let i = 0; i < 8; i += 2) if(N[i] && !(N[(i + 1) % 8] && N[(i + 2) % 8])) n++; if(n <= 1) rue.delete(c); });
+    // (jamais une rue le long de la départementale)
+    const B = new Map(); lab.forEach((n, c) => { if(rue.has(c)) return; const [x, d] = c.split(',').map(Number); if(x > X1 || d > D1) return; let b = B.get(n); if(!b) B.set(n, b = { n, C: [], sx: 0, sd: 0 }); b.C.push([x, d]); b.sx += x; b.sd += d; });
+    const L = [...B.values()]; L.forEach(b => { b.x = b.sx / b.C.length; b.d = b.sd / b.C.length; b.rang = b.n === 'C' ? -1 : Trame.rang(b.x, b.d); b.h = this.h(b.C[0][0], b.C[0][1], 8);
+      const t = new Set(); b.C.forEach(([x, d]) => R8.forEach(([p, q]) => { if(rue.has(k(x + p, d + q))) t.add(k(x + p, d + q)); })); b.tour = [...t].map(c => c.split(',').map(Number));
+      b.place = b.rang > 9 && b.h < 0.06 && b.C.length >= 7 && b.C.length <= 14; b.belle = b.rang < 7 || b.h > 0.84; });
+    L.sort((a, b) => a.rang - b.rang);
+    return this._c = { cle, rue, L };
+  },
+  rue(x, d){ return this.plan().rue.has(x + ',' + d); }
+};
 const Quartier = {
   NOMS: ['les Tilleuls', 'le Moulin', 'les Prés', 'la Croix', 'les Vergers', 'le Ried', 'les Saules', 'la Fontaine', 'les Lilas', 'le Château', 'les Peupliers', 'la Gare'],
-  JOURS: 2,
+  JOURS: 1, demande: false,
   TAILLES: [10, 25, 50],
   MODES: {
     promoteur: { nom: 'Par un promoteur', coutMaison: 0, pas: 3, jardin: 0, recetteMaison: 1500, satisf: -2 },
@@ -10333,7 +10371,68 @@ const Quartier = {
   },
   // (v184) le plan d'un agrandissement de n logements, sans rien poser : on bâtit d'abord les parcelles
   // libres au bord des rues, puis on ouvre la rue suivante de la trame, de proche en proche autour du centre
+  // (v200) l'agrandissement d'une ville d'îlots : on finit les îlots entamés, puis on ouvre le suivant avec les rues qui en font le tour
+  planIlots(mode, n){
+    const S = CONFIG.mapSize, hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || S / 2), R = world.river;
+    const k = (x, d) => x + ',' + d, V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], pris = new Set(), rues = new Set(), paves = new Set(), avenue = new Set(), neuves = new Map();
+    game.buildings.forEach(b => { const f = defOf(b); if(f.kind === 'road'){ const c = k(Math.round(b.u) - u0, Math.round(b.v) - hv); (b.type === 'road_paved' ? paves : rues).add(c); if(b.type === 'road_ville') avenue.add(c); return; }
+      if(f.kind === 'grid' || f.kind === 'lampe') return; cellsFp(b.u, b.v, fpB(b)).forEach(c => pris.add(k(c.u - u0, c.v - hv))); });
+    const auSec = (x, d) => !R || World.distToRiver(R, u0 + x, hv + d) >= R.halfWidth * 1.3 + 1.6;
+    const sol = (x, d) => { const u = u0 + x, v = hv + d; return u > 3 && v > 3 && u < S - 3 && v < S - 3 && !onHighway(u, v) && auSec(x, d); };
+    const libre = (x, d) => !pris.has(k(x, d)) && !rues.has(k(x, d)) && !paves.has(k(x, d)) && sol(x, d);
+    const rng = makeRng(((game.seed || 1) * 7919 + this.liste().length * 104729 + game.buildings.length * 31) >>> 0), capa = t => (CONFIG.buildings[t] || {}).capacity || 0;
+    const I = Ilots.plan(), maisons = [], potagers = []; let partiel = null;
+    // les rues vraiment reliées à la départementale
+    const relie = new Set(); { const q = [...rues, ...paves].filter(c => Math.abs(+c.split(',')[1]) === 1); q.forEach(c => relie.add(c));
+      while(q.length){ const [x, d] = q.pop().split(',').map(Number); V4.forEach(([p, r]) => { const c = k(x + p, d + r); if((rues.has(c) || paves.has(c)) && !relie.has(c)){ relie.add(c); q.push(c); } }); } }
+    const passe = (x, d) => d === 0 || relie.has(k(x, d));
+    const ouvre = (x, d, t) => { const c = k(x, d); rues.add(c); relie.add(c); if(t === 'road_ville') avenue.add(c); neuves.set(c, t); };
+    // les ponts, une fois la rivière canalisée : tout droit, d'une rue à la rue d'en face
+    if(Labo.canal() && R) for(let X = -78, fait = 0; X <= 78 && !fait; X += 13) for(const s of [1, -1]){
+      if(fait) break; let a = null, d = s; while(Math.abs(d) < S && sol(X, d)){ if(passe(X, d)) a = d; d += s; }
+      if(a == null || auSec(X, d) || Math.abs(d - a) > 9) continue;
+      let z = d, eau = 0; while(!auSec(X, z) && eau++ < 16) z += s; if(eau > 14 || !sol(X, z)) continue;
+      let f = z, g = 0; while(!Ilots.rue(X, f) && g++ < 7) f += s; if(!Ilots.rue(X, f) || !sol(X, f)) continue;
+      const C = []; let bon = true; for(let y = a + s; y !== f + s; y += s){ if(pris.has(k(X, y)) || paves.has(k(X, y))) bon = false; if(!rues.has(k(X, y))) C.push(y); }
+      if(!bon || !C.length) continue; C.forEach(y => ouvre(X, y, 'road_ville')); fait = 1;
+    }
+    const pop = game.population || 1000, part = pop < 2000 ? 0.12 : pop < 5000 ? 0.4 : pop < 10000 ? 0.65 : 0.85, maxImm = Math.max(1, Math.round(n * (pop < 2000 ? 0.08 : pop < 5000 ? 0.2 : pop < 10000 ? 0.35 : 0.5))); let nImm = 0;
+    const maison = (x, d) => {
+      const bord = V4.filter(([p, q]) => passe(x + p, d + q)), noble = Math.abs(d) === 1 || bord.some(([p, q]) => paves.has(k(x + p, d + q)) || avenue.has(k(x + p, d + q))); let t;
+      if(bord.length && noble && nImm < maxImm && rng() < part){ t = pop > 3500 && rng() < 0.45 ? 'immeuble_3' : 'immeuble_2'; nImm++; }
+      else { const r = rng(); t = mode === 'village' && Math.abs(d) === 1 ? (r < 0.72 ? 'fr_etage' : 'house') : r < 0.5 ? 'house' : r < 0.8 ? 'fr_bourg' : 'fr_etage'; }
+      t = Labo.maison(t, rng);
+      let r = Math.floor(rng() * 2), best = -1; FACING.forEach(([p, q], i) => { const c = k(x + p, d + q), v = (paves.has(c) ? 3 : d + q === 0 ? 2.4 : avenue.has(c) ? 1.8 : passe(x + p, d + q) ? 1 : -9) + rng() * 0.9; if(v > best){ best = v; r = i; } });
+      pris.add(k(x, d)); maisons.push({ t, u: u0 + x, v: hv + d, r });
+    };
+    // un îlot : les rues autour (celles qu'on peut atteindre), les maisons au bord, puis le fond des cours
+    const ilot = b => {
+      const vide = b.C.filter(([x, d]) => libre(x, d)); if(!vide.length) return;
+      const T = b.tour.filter(([x, d]) => libre(x, d) || rues.has(k(x, d)) && !relie.has(k(x, d))); let n0 = 1;
+      while(n0){ n0 = 0; T.forEach(c => { if(c.vu || !V4.some(([p, q]) => passe(c[0] + p, c[1] + q))) return; c.vu = 1; n0++; if(rues.has(k(c[0], c[1]))) relie.add(k(c[0], c[1])); else ouvre(c[0], c[1], b.belle ? 'road_ville' : 'road'); }); }
+      T.forEach(c => { delete c.vu; });
+      if(b.place && vide.length === b.C.length){ vide.forEach(([x, d]) => { paves.add(k(x, d)); relie.add(k(x, d)); neuves.set(k(x, d), 'road_paved'); }); return; }
+      const bord = ([x, d]) => V4.some(([p, q]) => passe(x + p, d + q)), A = vide.filter(bord), F = vide.filter(c => !bord(c));
+      if(!A.length) return;
+      // (on tourne autour de l'îlot : s'il n'est pas fini ce soir, les maisons se suivent quand même)
+      const a0 = Math.atan2(-b.d, -b.x); A.sort((p, q) => { const f = c => Math.abs(Math.atan2(Math.sin(Math.atan2(c[1] - b.d, c[0] - b.x) - a0), Math.cos(Math.atan2(c[1] - b.d, c[0] - b.x) - a0))); return f(p) - f(q); });
+      for(const c of A){ if(maisons.length >= n){ partiel = b; return; } maison(c[0], c[1]); }
+      let j = 0; F.forEach(([x, d]) => { if(!V4.some(([p, q]) => pris.has(k(x + p, d + q)))) return; if(j++ % 3 === 1){ pris.add(k(x, d)); potagers.push([u0 + x, hv + d]); } else if(maisons.length < n * 1.15) maison(x, d); });
+    };
+    for(const b of I.L){ if(maisons.length >= n) break; ilot(b); }
+    // l'îlot entamé : on n'ouvre que le bout de rue des maisons déjà là, le reste viendra avec les suivantes
+    if(partiel){
+      const tous = () => { const vu = new Set(), q = []; rues.forEach(c => { if(Math.abs(+c.split(',')[1]) === 1){ vu.add(c); q.push(c); } }); while(q.length){ const [x, d] = q.pop().split(',').map(Number); V4.forEach(([p, r]) => { const c = k(x + p, d + r); if((rues.has(c) || paves.has(c)) && !vu.has(c)){ vu.add(c); q.push(c); } }); } let m = 0; vu.forEach(c => { if(rues.has(c)) m++; }); return m; };
+      partiel.tour.map(([x, d]) => [x, d, V4.some(([p, q]) => pris.has(k(x + p, d + q)))]).filter(z => !z[2]).forEach(([x, d]) => { const c = k(x, d), t = neuves.get(c); if(!t || t === 'road_paved') return; const a = tous(); rues.delete(c); if(tous() < a - 1) rues.add(c); else neuves.delete(c); });
+    }
+    // une rue neuve qui ne mène à personne s'arrête avant
+    for(let t = 0, m = 1; m && t < 60; t++){ m = 0; neuves.forEach((ty, c) => { if(ty === 'road_paved') return; const [x, d] = c.split(',').map(Number); if(V4.some(([p, q]) => pris.has(k(x + p, d + q)))) return;
+      if(V4.filter(([p, q]) => d + q === 0 || rues.has(k(x + p, d + q)) || paves.has(k(x + p, d + q))).length <= 1){ neuves.delete(c); rues.delete(c); m++; } }); }
+    const routes = [...neuves].map(([c, t]) => { const [x, d] = c.split(',').map(Number); return [u0 + x, hv + d, t]; }), N = Math.max(1, maisons.length);
+    return { mode, routes, maisons, arbres: [], potagers, hab: maisons.reduce((a, m) => a + capa(m.t), 0), centre: [maisons.reduce((a, m) => a + m.u, 0) / N, maisons.reduce((a, m) => a + m.v, 0) / N] };
+  },
   plan(mode, n){
+    if(game.planV === 4) return this.planIlots(mode, n);
     const M = this.MODES[mode] || this.MODES.commune, S = CONFIG.mapSize;
     const hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || S / 2);
     const k = (x, d) => x + ',' + d, V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -10512,39 +10611,20 @@ const Quartier = {
     }
     const P = this.plan(mode, n);
     if(!P || P.maisons.length < Math.min(5, n)){ Son.joue('refus'); UI.toast("Il n'y a plus de place autour de la ville pour s'agrandir."); return; }
-    const vrai = M.coutMaison * P.maisons.length;
-    const finQ = Budget.financer(vrai);
-    if(finQ && finQ.rouge) UI.toast(`L'agrandissement est lancé : la caisse est à −${fmtMoneyShort(finQ.rouge)}.`);
-    const fin = Jour.minuitApres(Date.now()) + (this.JOURS - 1) * JOUR_MS;
-    const nom = this.NOMS[this.liste().length % this.NOMS.length];
-    const cases = [];
-    const dc = Jour.minuitApres(Date.now());
-    P.routes.forEach(([u, v, t]) => { game.buildings.push({ id: game.nextId++, type: t || 'road', u, v, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(u + ',' + v); });
-    P.maisons.forEach(m => { game.buildings.push({ id: game.nextId++, type: m.t, u: m.u, v: m.v, r: m.r, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(m.u + ',' + m.v); });
-    P.potagers.forEach(([u, v]) => { game.buildings.push({ id: game.nextId++, type: 'potager', u, v, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(u + ',' + v); });
-    const coupe = new Set(game.cleared || []);
-    cases.forEach(c => { coupe.add(c); if(Trame.compacte()){ const [u, v] = c.split(',').map(Number); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++) coupe.add((u + a) + ',' + (v + b)); } });
-    P.arbres.forEach(([u, v]) => { game.planted.push(u + ',' + v + '|' + ['plant_tilleul', 'plant_erable', 'plant_cerisier', 'plant_pommier'][(u + v) & 3] + '|'); cases.push(u + ',' + v); });
-    game.cleared = [...coupe];
-    if(Array.isArray(game.terrains)){
-      const own = new Set(game.terrains);
-      cases.forEach(c => { const [u, v] = c.split(',').map(Number); own.add(Terrain.lotDe(u, v)); });
-      game.terrains = [...own]; Terrain._t = null;
-      if(Array.isArray(game.champs)) game.champs = game.champs.filter(x => !own.has(String(x).split('|')[0]));
-      Champs._m = null;
-    }
-    World.build(game.seed, game.buildings, game.cleared, game.planted);
-    try{ Champs.appliquer(); }catch(e){}
-    const q = { nom, mode, fin, fini: false, u: P.centre[0], v: P.centre[1], maisons: P.maisons.length, hab: P.hab, cases, t: Date.now(), v2: 1 };
-    this.liste().push(q);
-    const g = Budget.etat();
-    g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + M.satisf));
-    Housing.invalidate(); Power.invalidate();
-    Son.joue('pieces');
-    UI.toast(`🏘️ La ville s'agrandit : tout sera prêt ${this.quand(fin)}.`);
-    SaveSystem.saveCurrent();
-    UI.refreshHud();
-    Mesures.fermer();
+    Budget.financer(cout);
+    // (v200) rien ne se voit aujourd'hui : les maisons et leurs rues sont là demain matin
+    this.liste().push({ nom: this.NOMS[this.liste().length % this.NOMS.length], mode, fin: Jour.minuitApres(Date.now()), fini: false, attend: 1, u: P.centre[0], v: P.centre[1], maisons: n, hab: P.hab, t: Date.now(), v2: 1 });
+    Son.joue('pieces'); SaveSystem.saveCurrent(); UI.refreshHud();
+  },
+  // les rues, les maisons et les potagers d'un plan prennent place, bâtis
+  poserPlan(q){
+    const P = this.plan(q.mode === 'promoteur' ? 'commune' : q.mode, q.maisons), cases = [];
+    const met = (type, u, v, x) => { game.buildings.push(Object.assign({ id: game.nextId++, type, u, v, constructionEnd: null, quartier: q.nom }, x)); cases.push(u + ',' + v); };
+    P.routes.forEach(([u, v, t]) => met(t || 'road', u, v)); P.maisons.forEach(m => met(m.t, m.u, m.v, { r: m.r })); P.potagers.forEach(([u, v]) => met('potager', u, v));
+    const coupe = new Set(game.cleared || []); cases.forEach(c => { const [u, v] = c.split(',').map(Number); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++) coupe.add((u + a) + ',' + (v + b)); }); game.cleared = [...coupe];
+    if(Array.isArray(game.terrains)){ const own = new Set(game.terrains); cases.forEach(c => { const [u, v] = c.split(',').map(Number); own.add(Terrain.lotDe(u, v)); }); game.terrains = [...own]; Terrain._t = null; if(Array.isArray(game.champs)) game.champs = game.champs.filter(x => !own.has(String(x).split('|')[0])); Champs._m = null; }
+    q.cases = cases; q.u = P.centre[0]; q.v = P.centre[1]; delete q.attend; delete q.redo; roadStamp++; Housing.invalidate(); Power.invalidate();
+    return P;
   },
   // la nuit : ce qui est fini est livré
   livrer(M){
@@ -10552,6 +10632,7 @@ const Quartier = {
     this.liste().forEach(q => {
       if(q.fini || q.fin > M + 60000) return;
       q.fini = true;
+      if(q.attend){ this.poserPlan(q); out.push(Object.assign(q, { recette: 0 })); try{ World.build(game.seed, game.buildings, game.cleared, game.planted); Champs.appliquer(); }catch(e){} return; }
       game.buildings.forEach(b => { if(b.quartier === q.nom && b.constructionEnd){ b.constructionEnd = null; try{ PopFin.set(b, performance.now()); }catch(e){} } });
       if(Trame.compacte()) try{ World.build(game.seed, game.buildings, game.cleared, game.planted); Champs.appliquer(); }catch(e){}      // (les arbres de la nouvelle rue)
       const Md = this.MODES[q.mode];
@@ -10586,7 +10667,7 @@ const Mesures = {
   LISTE: [
     // --- la ville (v190) : elle grandit par sa périphérie, selon la trame
     { id: 'quartier', dom: 'ville', quartier: true, ico: '🏘️', nom: 'Agrandir la ville',
-      txt: "De nouvelles maisons, et les rues qui vont avec, tout autour de la ville. Elles sont en chantier demain et prêtes après-demain. Pour qu'elles se remplissent, il faut que les gens aient envie de venir (plus de 60 % de satisfaction)." },
+      txt: "De nouvelles maisons, et les rues qui vont avec, tout autour de la ville. Elles sont prêtes demain. Pour qu'elles se remplissent, il faut que les gens aient envie de venir (plus de 60 % de satisfaction)." },
     // --- les écoles et la recherche (v190) : l'une après l'autre
     { id: 'ecole_village', dom: 'savoir', bat: true, fixe: true, ico: '🎒', nom: 'Écoles maternelles et primaires',
       txt: "La première est déjà dans le village, au bord de la grande rue. Les enfants y vont de 3 à 11 ans." },
@@ -10748,7 +10829,14 @@ const Mesures = {
     const T = Reseau.etat().cours, R = Labo.etat().cours; return t + (T && T.du || 0) + (R && R.du || 0);
   },
   de(id){ return this.LISTE.find(m => m.id === id) || null; },
-  prise(id){ const m = Budget.etat().mesures[id]; const q = this.quand(); return !!m && (!m.debut || q >= m.debut) && !(m.fin && q >= m.fin); },
+  prise(id){ const m = Budget.etat().mesures[id]; const q = this.quand(); return !!m && (!m.debut || m.applique || q >= m.debut) && !(m.fin && q >= m.fin); },
+  recaler(M){
+    const g = Budget.etat(), c = r => { if(!r) return; ['debut', 'chantier', 'fin'].forEach(k => { if(r[k] > M) r[k] = M; }); };
+    Object.values(g.mesures).forEach(r => { c(r); c(r.agrandi); c(r.taillePlus); c(r.plus); }); c(Reseau.etat().cours);
+    const L = Labo.etat().cours; if(L){ const o = Labo.D().V[L.id], d = (o ? o.j : 7) * JOUR_MS; if(L.debut > M) L.debut = M; if(L.fin > M + d) L.fin = M + d; }
+    Quartier.liste().forEach(q => { if(!q.fini && q.fin > M) q.fin = M; });
+    game.buildings.forEach(b => { if(b.constructionEnd > M) b.constructionEnd = M; });
+  },
   // (v146) annuler une norme : pas encore en vigueur, elle disparaît ; en vigueur, elle s'arrête demain (retoucher : on la garde)
   annuler(id){
     const m = this.de(id), g = Budget.etat(), r = g.mesures[id];
@@ -10794,7 +10882,7 @@ const Mesures = {
         UI.toast(Budget.pourquoiPas(m.cout + this.du()));
         return;
       }
-      g.mesures[id] = { t: Date.now(), chantier: M1, debut: M1 + JOUR_MS, du: m.cout };
+      g.mesures[id] = { t: Date.now(), chantier: M1, debut: M1, du: m.cout };
     } else {
       g.mesures[id] = { t: Date.now(), debut: M1 };
     }
@@ -10842,7 +10930,7 @@ const Mesures = {
     Object.entries(g.mesures).forEach(([id, r]) => {
       const m = this.de(id); if(!m) return;
       if(r.du){
-        if(payer(r.du)){ out.push([m.ico + ' ' + m.nom, `${fmtMoneyShort(r.du)} payés · chantier aujourd'hui`]); delete r.du; }
+        if(payer(r.du)){ out.push([m.ico + ' ' + m.nom, `${fmtMoneyShort(r.du)} payés`]); delete r.du; }
         else { delete g.mesures[id]; out.push([m.ico + ' ' + m.nom, 'abandonné : la caisse ne suffit plus']); }
       }
     });
@@ -11009,8 +11097,12 @@ const Mesures = {
       if(ev.target.closest('[data-subv]')) Subvention.envoyer();
       const em = ev.target.closest('[data-emprunt]');
       if(em) this.emprunt(+em.dataset.emprunt);
-      const qz = ev.target.closest('[data-quartier]');
-      if(qz) Quartier.lancer(qz.dataset.quartier, Quartier.choix);
+      const qz = ev.target.closest('[data-agr]');
+      if(qz){ const v = qz.dataset.agr;
+        if(v === 'oui'){ Quartier.demande = false; Quartier.lancer('commune', Quartier.choix); this.rendre(); }
+        else if(v === 'non'){ Quartier.demande = false; if(typeof Son !== 'undefined') Son.joue('clic'); this.rendre(); }
+        else { const c = Quartier.MODES.commune.coutMaison * Quartier.choix + this.du(); if(!Budget.peutFinancer(c)){ Son.joue('refus'); UI.toast(Budget.pourquoiPas(c)); } else { Quartier.demande = true; if(typeof Son !== 'undefined') Son.joue('clic'); this.rendre(); } }
+        return; }
       const vu = ev.target.closest('[data-vue]');
       if(vu){ this.vue = vu.dataset.vue || null; this.rendre(); c0.scrollTop = 0; if(typeof Son !== 'undefined') Son.joue('clic'); return; }
       const cr = ev.target.closest('[data-cran]');
@@ -11075,8 +11167,11 @@ const Mesures = {
     if(m.quartier){
       const Qc = Quartier.enCours();
       if(Qc) return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">La ville s'agrandit : tout sera prêt ${Quartier.quand(Qc.fin)}.</div></div>`;
-      const c = Quartier.MODES.commune.coutMaison * Quartier.choix;
-      return `<div class="carte" style="grid-column:1/-1"><div class="t">${m.ico} ${m.nom}</div><div class="d">De nouvelles rues et de nouvelles maisons, tout autour de la ville.</div><div class="go${Budget.peutFinancer(c) ? '' : ' off'}" data-quartier="commune">Agrandir · ${eur(c)}</div></div>`;
+      const c = Quartier.MODES.commune.coutMaison * Quartier.choix, ok = Budget.peutFinancer(c + this.du());
+      if(!ok) Quartier.demande = false;
+      const bas = Quartier.demande ? `<div style="font-weight:900;font-size:17px;margin:4px 0 8px">Voulez-vous agrandir la ville ?</div><div style="display:flex;gap:10px"><div class="go" data-agr="oui" style="flex:1;text-align:center">OUI</div><div class="go" data-agr="non" style="flex:1;text-align:center;background:linear-gradient(#EC8A66,#CE5F3E);border-color:#9C4228;box-shadow:0 4px 0 #87381F">NON</div></div>`
+        : `<div class="go${ok ? '' : ' off'}" data-agr="1">Agrandir · ${eur(c)}</div>`;
+      return `<div class="carte" style="grid-column:1/-1"><div class="t">${m.ico} ${m.nom}</div><div class="d">${Quartier.choix} maisons de plus autour de la ville, prêtes demain.</div>${bas}</div>`;
     }
     if(m.emprunt){
       const d = Budget.dette(), pl = Budget.plafond();
@@ -11174,11 +11269,11 @@ const Mesures = {
     }
     if(pris && Sites.est(m)) return Sites.carte(m, effet.join(' · '));
     const r = Budget.etat().mesures[m.id], emp = m.bat ? Budget.aEmprunter(m.cout) : 0;
-    const attente = r && !pris ? (m.bat ? (Date.now() >= (r.chantier || 0) ? 'En chantier · en service demain' : 'Chantier demain · en service après-demain') : 'Décidée · en vigueur demain') : '';
+    const attente = r && !pris ? (m.bat ? 'En service demain' : 'Décidée · en vigueur demain') : '';
     const bout = pris && !m.bat ? (r.fin ? `<div class="attente tap stop" data-annuler="${m.id}">S'arrête demain<small>toucher pour la garder</small></div>`
                                          : `<div class="ok tap" data-annuler="${m.id}">✓ En vigueur<small>toucher pour l'arrêter</small></div>`)
       : pris ? `<div class="ok">✓ En service</div>`
-      : attente && m.bat && r.du ? `<div class="attente tap" data-annuler="${m.id}">Décidé · ${eur(r.du)} payés à minuit, chantier demain<small>toucher pour annuler (jusqu'à minuit)</small></div>`
+      : attente && m.bat && r.du ? `<div class="attente tap" data-annuler="${m.id}">En service demain · ${eur(r.du)}<small>toucher pour annuler (jusqu'à minuit)</small></div>`
       : attente && !m.bat ? `<div class="attente tap" data-annuler="${m.id}">${attente}<small>toucher pour annuler</small></div>`
       : attente ? `<div class="attente">${attente}</div>`
       : m.bat ? `<div class="go${Budget.peutFinancer(m.cout + this.du()) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(caisse à −${fmtMoneyShort(game.money - m.cout < 0 ? m.cout - game.money : 0)})</small>` : ''}</div>`
@@ -11321,7 +11416,7 @@ const Mesures = {
       else if(I.length && !h0) h += `<div class="mz-ind" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${this.indHTML(I)}</div>`;
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
       if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe dans le budget. Un jour de jeu compte pour un mois de budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
-      if(bats.length) h += `<h3>${this.vue === 'ville' ? 'De nouvelles maisons' : 'Les constructions'}</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700${this.vue === 'ville' ? ';display:none' : ''}">Payées à minuit : chantier demain, en service après-demain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
+      if(bats.length) h += `<h3>${this.vue === 'ville' ? 'De nouvelles maisons' : 'Les constructions'}</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700${this.vue === 'ville' ? ';display:none' : ''}">Décidé aujourd'hui, en service demain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
       if(!M.length && this.vue !== 'air') h += `<p style="margin-top:14px;font-size:14px;color:#6A7888;font-weight:800;text-align:center">Rien pour l'instant.</p>`;
     }
     c.innerHTML = h;
@@ -11570,8 +11665,8 @@ return { F, B, N, V, CH, CT, SP, pol, R };
     this._E.ouvrir(); if(typeof Son !== 'undefined') Son.joue('clic');
   },
   fermer(){ const e = document.getElementById('labo'); if(e) e.classList.remove('show'); this.visible = false; if(this._E) this._E.fermer(); if(typeof Son !== 'undefined') Son.joue('clic'); if(Mesures.ouvert()) Mesures.rendre(); },
-  // (v198) la ville connaît-elle la recherche ? pas avant l'université
-  connu(){ return this.v() > 0 || Mesures.prise('universite') || Mesures.prise('centre_recherche'); },
+  // (v200) la ville connaît-elle la recherche ? pas avant que le centre de recherche soit construit
+  connu(){ return Mesures.prise('centre_recherche'); },
   // la carte dans « Écoles et recherche »
   carte(){
     if(!this.connu()) return '';
@@ -12258,6 +12353,7 @@ const Saison = {
   forceVerglas: null,
   _vg: { t: 0, v: false },
   verglas(){
+    return false;      // (v200) le givre faisait des cercles clairs sur les rues
     const c = this._vg, now = Date.now();
     if(now - c.t < 1000) return c.v;
     c.t = now;
@@ -12902,6 +12998,7 @@ const Jour = {
   recaler(now){
     const M = Jour.minuitApres(now);
     game.minuit = M;
+    if(game.mesures) Mesures.recaler(M);
     game.buildings.forEach(b => { if(b.constructionEnd && b.constructionEnd > M) b.constructionEnd = M; });
     const c = Recherche.etat().cours;
     if(c && c.fin > M){ c.fin = M; if(c.debut > now) c.debut = now; }
@@ -18258,7 +18355,7 @@ const Ruissel = {
       }
       ctx.restore();
     }
-    // les flaques sur les routes
+    return;      // (v200) plus de flaques : elles faisaient des ronds de lumière sur les rues
     const w = this.mouille();
     if(w <= 0.01 || !this._routes.length) return;
     const F = this.sprites(), pleut = Meteo.pluie();
@@ -31154,17 +31251,15 @@ const VilleBase = {
   // puis des maisons serrées, rue après rue, avec la même trame et le même savoir-faire que les agrandissements
   batir(){
     if(!game || !world) return;
-    game.planV = 3;
+    game.planV = 4;
     const S = CONFIG.mapSize, hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || S / 2);
     const rng = makeRng((((game.seed || 7) * 2246822519) ^ 0x7f4a7c15) >>> 0), B = game.buildings, neufs = [];
     const pris = new Set(), k = (x, d) => x + ',' + d;
     const met = (type, x, d, n) => { n = n || 1; for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) pris.add(k(x + i, d + j)); const b = { id: game.nextId++, type, u: u0 + x + (n - 1) / 2, v: hv + d + (n - 1) / 2 }; B.push(b); neufs.push(b); return b; };
-    [1, 2, 3, 4, 5].forEach(d => met('road_ville', 0, d)); [1, 2, 3].forEach(x => [1, 2, 3].forEach(d => met('road_paved', x, d)));
+    [1, 2, 3, 4, 5, 6].forEach(d => met('road_ville', 0, d)); [1, 2, 3].forEach(x => [1, 2, 3].forEach(d => met('road_paved', x, d)));
     met('mairie', 4, 1, 2); met('ecole', 1, 4, 2);
     const fronts = []; for(let x = -7; x <= 7; x++) for(const d of [1, -1]){ if(pris.has(k(x, d)) || x === 0 || inRiver(u0 + x, hv + d)) continue; fronts.push([x, d, Math.abs(x) + rng() * 3 + (d < 0 ? 2 : 0)]); }
-    // (les carrefours des deux premières rues restent libres)
-    const rueX = [1, -1].flatMap(c => [-8, 0, 8].map(X => Trame.noeud(X, 0, c)[0] + ',' + c));
-    fronts.filter(f => rueX.indexOf(f[0] + ',' + f[1]) < 0).sort((a, b) => a[2] - b[2]).slice(0, 5).forEach(([x, d], i) => met(['boulangerie', 'cafe', 'pharmacie', 'boucherie', 'primeur'][i], x, d));
+    fronts.filter(f => !Ilots.rue(f[0], f[1])).sort((a, b) => a[2] - b[2]).slice(0, 5).forEach(([x, d], i) => met(['boulangerie', 'cafe', 'pharmacie', 'boucherie', 'primeur'][i], x, d));
     Housing.invalidate(); Power.invalidate(); roadStamp++;
     const capa = () => B.reduce((n, b) => n + ((CONFIG.buildings[b.type] || {}).capacity || 0), 0);
     let g = 0;
@@ -31176,7 +31271,6 @@ const VilleBase = {
       P.potagers.forEach(([u, v]) => B.push({ id: game.nextId++, type: 'potager', u, v }));
       Housing.invalidate(); Power.invalidate(); roadStamp++;
     }
-    this.elaguer();
     // l'éclairage : quelques lampadaires, seulement le long de la départementale
     { const R = new Set(B.filter(b => defOf(b).kind === 'road').map(b => k(Math.round(b.u) - u0, Math.round(b.v) - hv))); let der = -99;
       for(let x = -17; x <= 17; x++){ if(x - der < 3 || [-1, 0, 1].some(a => R.has(k(x + a, 1)) || R.has(k(x + a, -1))) || !onHighway(u0 + x, hv)) continue; der = x; B.push({ id: game.nextId++, type: 'lampadaire', u: u0 + x, v: hv }); } }
@@ -31207,7 +31301,7 @@ const VilleBase = {
   },
   // une ville fondée avant la v199 : on la rebâtit serrée, sans toucher à l'argent, aux habitants, aux décisions ni aux installations
   resserrer(){
-    if(!game || !game.mesures || game.planV === 3) return;
+    if(!game || !game.mesures || game.planV === 4) return;
     const copie = JSON.stringify([game.buildings, game.cleared, game.planted, game.terrains, game.champs, game.centre, game.planV, game.population, game.services]);
     try{
       const pop = game.population, village = b => { const d = defOf(b); return ['road', 'house', 'block', 'shop', 'mairie', 'lampe'].indexOf(d.kind) >= 0 || b.type === 'ecole' || b.type === 'potager' || b.type === 'poteau' && false; };
@@ -31218,13 +31312,7 @@ const VilleBase = {
       const fermes = new Set(['zone_protegee']); game.planted = (game.planted || []).filter(e => { const [u, v] = String(e).split('|')[0].split(',').map(Number); return inst.some(b => (fermes.has(b.type) || b.service === 'labo') && Math.hypot(b.u - u, b.v - v) < 9); });
       game.buildings = grille; const L = Quartier.liste(); const quartiers = L.splice(0, L.length);
       this.batir();
-      quartiers.forEach(q => {
-        const P = Quartier.plan('commune', q.maisons), fin = q.fini ? null : q.fin, plus = q.fini ? {} : { constructionEnd: fin, debutChantier: Jour.minuitApres(Date.now()), duree: JOUR_MS }, cases = [];
-        P.routes.forEach(([u, v, t]) => { game.buildings.push(Object.assign({ id: game.nextId++, type: t || 'road', u, v, quartier: q.nom }, plus)); cases.push(u + ',' + v); });
-        P.maisons.forEach(m => { game.buildings.push(Object.assign({ id: game.nextId++, type: m.t, u: m.u, v: m.v, r: m.r, quartier: q.nom }, plus)); cases.push(m.u + ',' + m.v); });
-        P.potagers.forEach(([u, v]) => { game.buildings.push(Object.assign({ id: game.nextId++, type: 'potager', u, v, quartier: q.nom }, plus)); cases.push(u + ',' + v); });
-        q.cases = cases; q.u = P.centre[0]; q.v = P.centre[1]; L.push(q); roadStamp++; Housing.invalidate();
-      });
+      quartiers.forEach(q => { if(q.fini) Quartier.poserPlan(q); else { q.attend = 1; q.fin = Jour.minuitApres(Date.now()); } L.push(q); });
       // les installations : elles restent où elles sont si la place est libre, sinon on leur en trouve une autre
       const occ = new Set(); game.buildings.forEach(b => { if(defOf(b).kind !== 'grid') cellsFp(b.u, b.v, fpB(b)).forEach(c => occ.add(c.u + ',' + c.v)); });
       const refaire = [];
