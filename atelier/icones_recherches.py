@@ -299,4 +299,7 @@ A('s_robinet',p('M8,34 L52,34 C72,34 78,44 78,60 L58,60 C58,54 56,52 50,52 L8,52
 A('s_maison',at(50,52,1.12,maison())); A('s_outil',I['moi2']); A('s_gens',I['vie1']); A('s_ville',I['mod4'])
 A('s_recu',p('M22,8 L78,8 L78,92 L68,84 L59,92 L50,84 L41,92 L32,84 L22,92Z','#FFFFFF'),l('M34,28 L66,28 M34,42 L66,42 M34,56 L52,56',GF,1.4),t(62,72,20,'€',RO))
 A('s_mairie',g([(20,46),(50,24),(80,46)],'#5FB0A0'),r(24,46,52,44,CR),l('M50,24 L50,6',K,1.4),g([(50,6),(70,12),(50,18)],BL),r(42,64,16,26,BO),r(29,54,9,12,BC,1,.8),r(62,54,9,12,BC,1,.8),r(14,88,72,7,GR))
+# --- v219 : les toits végétalisés ouvrent la branche Environnement, les haies passent en deuxième
+I['env2']=I['env1']
+A('env1',r(22,48,56,42,CR),r(30,62,15,28,BO,2),r(54,60,16,15,BC,2),p('M8,52 L50,16 L92,52 L84,60 L50,32 L16,60Z',VF),*[c(x,y,8.5,f) for x,y,f in ((14,50,VE),(26,39,VF),(38,28,VE),(50,19,VF),(62,28,VE),(74,39,VF),(86,50,VE))],*[c(x,y,3,f,.6) for x,y,f in ((26,36,RS),(50,16,JA),(74,36,RS))])
 def svg(k,z=160): return f'<svg xmlns="http://www.w3.org/2000/svg" width="{z}" height="{z}" viewBox="0 0 100 100">{I[k]}</svg>'
