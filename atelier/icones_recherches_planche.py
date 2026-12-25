@@ -3,8 +3,8 @@ sys.path.insert(0,'/home/claude/v217')
 import icones as Q
 from playwright.async_api import async_playwright
 ids=[x.split('|')[0] for x in open('/home/claude/v217/noeuds.txt').read().split('\n') if '|' in x]
-print('manquent',[i for i in ids if i not in Q.I],'en trop',[k for k in Q.I if k not in ids and k[0]!='_'])
-K=[k for k in ids if k in Q.I]+[k for k in Q.I if k[0]=='_']
+print('manquent',[i for i in ids if i not in Q.I],'en trop',[k for k in Q.I if k not in ids and k[0]!='_' and k[1]!='_'])
+K=[k for k in ids if k in Q.I]+[k for k in Q.I if k[0]=='_' or k[1]=='_']
 C=13; Z=160
 async def main():
   async with async_playwright() as p:
