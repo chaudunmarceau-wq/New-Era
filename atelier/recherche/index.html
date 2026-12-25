@@ -101,7 +101,7 @@ E('cen',0,2700,'soleil','🌍','Ville 100 % renouvelable','Toute la ville vit de
 E('cmb',21,1030,'flamme','🔥','Centrale à combustion','Rapide à construire et pas chère, mais elle fume.',['Électricité −15 %','Air −15 %','Bonheur −6 %'],150,3,['int'],f);
 E('tur',24,1360,'roue','⚙️','Turbines à haut rendement','Moins de combustible pour la même électricité.',['Électricité −8 %'],300,3,['cmb'],f);
 E('fil',32,1240,'nuage','💨','Filtres à fumées','Les cheminées gardent presque toute la suie.',['Air +8 %'],150,2,['tur'],{...f,cote:1});
-E('cha',22,1720,'maison','🌡️','Chaleur récupérée','La chaleur perdue chauffe les immeubles.',['Électricité −7 %','Bonheur +2 %'],500,4,['tur'],f);
+E('cha',22,1720,'maison','🌡️','Chaleur récupérée','La chaleur perdue chauffe les immeubles.',['Électricité −7 %'],500,4,['tur'],f);
 E('cap',24,2110,'nuage','🫧','Captage du CO₂','Le gaz des cheminées est enfermé sous terre.',['Air +7 %','Bonheur +4 %'],1000,5,['cha'],{...f,s:84});
 // les autres branches : une esquisse, pour voir la place qu'elles prendront
 const Q={con:['immeuble','🏗️',[['Ville haute','🏙️','immeuble'],['Ville basse et verte','🏡','maison']]],tra:['tram','🚏',[['Tram et vélos','🚋','tram'],['Voitures autonomes','🚗','roue']]],vie:['coeur','🎈',[['Santé','🏥','coeur'],['Culture','🎭','etoile'],['Sécurité','🚓','bouclier']]],eau:['goutte','🚰',[['Eau réutilisée','🔄','boucle'],['Rivière vivante','🐟','goutte']]],env:['arbre','🌿',[['Nature sauvage','🦌','arbre'],['Nature aménagée','⛲','feuille']]],dec:['boucle','🗑️',[['Tout recycler','♻️','boucle'],['Chauffer la ville','🔥','flamme']]]};
