@@ -9457,15 +9457,14 @@ const Sites = {
       if(P) return `<div class="attente">${quoi(P.n)} : prêt demain</div>`;
       if(this.max(m, q, V)) return `<div class="ok">✓ ${fini}</div>`;
       const c = this.prix(m, q); return `<div class="go${Budget.peutFinancer(c + Mesures.du()) ? '' : ' off'}" data-site="${m.id}|${q}">${quoi(S[q] + 1)} · ${eur(c)}</div>`; };
-    const bloc = (t, corps, d, b) => `<div style="background:rgba(120,90,40,.08);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px"><div style="font-weight:900">${t}</div>${corps}<div class="d">${d}</div>${b}</div>`;
+    const bloc = (t, corps, d, b) => `<div style="background:rgba(120,90,40,.08);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px"><div style="font-weight:900">${t}</div>${corps}${b}</div>`;
     const B = [];
     if(m.assain) B.push(bloc(`✨ Qualité : ${p((S.q + 1) * X.pas)}`, seg(S.q + 1, X.niveaux, this.attente(m, 'q', r)), "La part de pollution enlevée dans l'eau qui passe.", bas('q', n => `Passer à ${p((n + 1) * X.pas)}`, 'Qualité maximale')));
     B.push(bloc(`📏 Taille : ${this.unite(m, S)} par jour${plusieurs ? ' chacun' + (mot[2] === 'f' ? 'e' : '') : ''}`, seg(S.t + 1, this.MAX + 1, this.attente(m, 't', r)), plusieurs ? `Les ${S.nb} s'agrandissent en même temps.` : "Chaque agrandissement double ce qu'on peut traiter.".replace("traiter", m.capKWh ? 'produire' : 'traiter'), bas('t', n => `Passer à ${this.unite(m, { t: n })}`, 'Taille maximale')));
     B.push(bloc(`🏗️ Nombre : ${S.nb} ${S.nb > 1 ? mot[1] : mot[0]}`, '', `En construire ${un} de plus, identique à ${plusieurs ? 'celles'.replace('celles', mot[2] === 'f' ? 'celles' : 'ceux') + " qu'on a" : mot[2] === 'f' ? "celle qu'on a" : "celui qu'on a"}, ailleurs dans la commune.`, bas('nb', n => `Construire ${mot[2] === 'f' ? 'la' : 'le'} ${n}<sup>e</sup>`, '')));
     let tete = `<div class="e">${effet || ''}</div>`;
     if(m.assain){ const cap = Mesures.m3Station(), plein = Math.min(1, cap / Math.max(1, W.conso)), nb = x => Math.round(x).toLocaleString('fr-FR'), N = Budget.nuisance(m);
-      tete = `<div class="e" style="font-size:14px;color:${W.traite >= 0.8 ? '#2F9D5C' : '#C98A1E'}">${p(W.traite)} des eaux usées de la ville sont traitées${N && N.maisons ? ` · l'odeur gêne ${N.maisons} maison${N.maisons > 1 ? 's' : ''}` : ''}</div>
-        <div class="d">La ville rejette ${nb(W.conso)} m³ par jour, on peut en faire passer ${nb(cap)}${plein < 1 ? ` : <b>${nb(W.conso - cap)} m³ ne rentrent pas</b> et partent dans la rivière` : ' : tout rentre'}.</div>`; }
+      tete = `<div class="puces"><span class="${W.traite >= 0.8 ? 'b' : 'm'}">${p(W.traite)} des eaux usées traitées</span><span class="${plein < 1 ? 'm' : 'b'}">${nb(Math.min(cap, W.conso))} m³ sur ${nb(W.conso)} par jour</span></div>`; }
     return `<div class="carte" style="grid-column:1/-1"><div class="t">${m.ico} ${this.TITRE[m.id]}</div>${tete}<div style="display:grid;grid-template-columns:repeat(${B.length},minmax(0,1fr));gap:8px">${B.join('')}</div></div>`;
   }
 };
@@ -9542,13 +9541,13 @@ const Reseau = {
   carte(m){
     const t = this.etat(), n = t.n || 0, c = t.cours, W = Budget.eau(), eur = x => Math.round(x).toLocaleString('fr-FR') + ' €';
     const seg = Array.from({ length: this.N }, (_, i) => `<span style="flex:1;height:10px;border-radius:4px;background:${i < n ? '#2F9D5C' : i === n && c ? '#E8A03A' : 'rgba(90,70,40,.18)'}"></span>`).join('');
-    const eff = [`${n} tranche${n > 1 ? 's' : ''} sur ${this.N}`, `rendement ${Math.round(W.rend * 100)} %`];
-    if(n < this.N){ const W2 = Budget.eau('reseau'); eff.push(`prochaine tranche : ${Math.round(W2.rend * 100)} %, −${Math.round(W.cout - W2.cout)} € par mois`); }
+    const eff = [`<span>${Math.round((1 - W.rend) * 100)} % de fuites</span>`];
+    if(n < this.N){ const W2 = Budget.eau('reseau'); eff.push(`<span class="b">−${Math.max(1, Math.round((W2.rend - W.rend) * 100))} % de fuites</span>`, `<span class="b">+${Math.round((W.cout - W2.cout) / 10) * 10} € par mois</span>`); }
     const bout = n >= this.N ? '<div class="ok">✓ Réseau neuf</div>'
-      : !c ? `<div class="go${Budget.peutFinancer(this.COUT + Mesures.du()) ? '' : ' off'}" data-tranche="1">Tranche ${n + 1} · ${eur(this.COUT)}</div>`
-      : c.du ? `<div class="attente tap" data-tranche-non="1">Tranche ${n + 1} : faite demain · ${eur(c.du)}<small>toucher pour annuler (jusqu'à minuit)</small></div>`
+      : !c ? `<div class="go${Budget.peutFinancer(this.COUT + Mesures.du()) ? '' : ' off'}" data-tranche="1">Partie ${n + 1} sur ${this.N} · ${eur(this.COUT)}</div>`
+      : c.du ? `<div class="attente tap" data-tranche-non="1">Prête demain · ${eur(c.du)}<small>toucher pour annuler</small></div>`
       : `<div class="attente tap" data-voir="reseau">Tranche ${n + 1} en chantier<small>toucher pour voir les travaux</small></div>`;
-    return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div style="display:flex;gap:3px;margin:2px 0">${seg}</div><div class="e">${eff.join(' · ')}</div>${bout}</div>`;
+    return `<div class="carte"><div class="t">${m.ico} ${Mesures.court(m)}</div><div style="display:flex;gap:3px;margin:2px 0">${seg}</div><div class="puces">${eff.join('')}</div>${bout}</div>`;
   },
   // les tranchées ouvertes dans la chaussée, avec la conduite neuve et les plots
   dessiner(cam){
@@ -11065,7 +11064,7 @@ const Mesures = {
 #mesures .mz-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:9px}
 #mesures .carte{background:#fff;border-radius:16px;padding:10px 12px;box-shadow:0 1px 4px rgba(20,40,60,.12);display:flex;flex-direction:column;gap:5px}
 #mesures .carte .t{font-size:15px;font-weight:900}#mesures .carte .d{font-size:12.5px;line-height:1.35;color:#46566A}
-#mesures .carte .e{font-size:12px;font-weight:800;color:#2F7D5C}
+#mesures .puces{display:flex;flex-wrap:wrap;gap:5px}#mesures .puces:empty{display:none}#mesures .puces span{border-radius:999px;padding:3px 10px;font-size:13px;font-weight:900;background:#EADFC6;color:#5B4630}#mesures .puces .b{background:#DDEBC4;color:#33691E}#mesures .puces .m{background:#F6D5C8;color:#9A3412}#mesures .carte .e{font-size:12px;font-weight:800;color:#2F7D5C}
 #mesures .carte.bientot{opacity:.55}
 #mesures .carte .go{margin-top:auto;align-self:flex-start;background:#1E9E8E;color:#fff;font-weight:900;font-size:13px;border-radius:999px;padding:7px 14px;cursor:pointer}
 #mesures .carte .go.off{background:#B7C2CC}
@@ -11133,12 +11132,12 @@ const Mesures = {
       (() => { const an = Budget.annees(), d = Budget.dette();
         const nj = Math.ceil(d / Math.max(1, Budget.epargneJour()));
         const txt = d <= 0 ? `peut descendre jusqu'à ${fmtMoneyShort(-Budget.plafond())}` : an === Infinity ? `dans le rouge, sans bénéfice pour remonter` : `dans le rouge : encore ${nj} jour${nj > 1 ? 's' : ''} pour remonter`;
-        return { t: '💶 Finances', v: fmtMoneyShort(game.money), i: `budget du mois : ${B.solde >= 0 ? '+' : '−'}${eur(Math.abs(B.solde))} · ${txt}`,
+        return { t: '💶 Finances', v: fmtMoneyShort(game.money), i: `${B.solde >= 0 ? '+' : '−'}${eur(Math.abs(B.solde))} par mois`,
           c: B.solde < 0 ? 'mal' : d > 0 ? 'bof' : 'bien', j: d > 0 ? Math.max(3, 100 - an * 200) : null }; })(),
       { t: '🙂 Satisfaction', v: sat + ' %', i: Budget.humeur(), c: sat < 40 ? 'mal' : sat < 60 ? 'bof' : 'bien', j: sat },
       (() => { const t = Budget.tendance(), mx = Budget.popMax();
         return { t: '👥 Habitants', v: B.hab.toLocaleString('fr-FR') + '/' + mx.toLocaleString('fr-FR'),
-          i: t < 0 ? 'la ville perd des habitants (satisfaction sous 50 %)' : t > 0 ? (B.hab >= mx ? 'tous les logements sont pleins' : 'la ville gagne des habitants (satisfaction au-dessus de 60 %)') : 'population stable (satisfaction entre 50 et 60 %)',
+          i: t < 0 ? 'en baisse' : t > 0 ? (B.hab >= mx ? 'logements pleins' : 'en hausse') : 'stable',
           c: t < 0 ? 'mal' : t > 0 ? 'bien' : 'bof' }; })(),
       { t: '♻️ Déchets', v: Math.round(enf * 100) + ' % enfouis', i: "l'État exige 10 % au plus", c: enf > 0.5 ? 'mal' : enf > 0.1 ? 'bof' : 'bien', j: Math.round((1 - enf) * 100) },
       (() => { const W = Budget.eau(), r = Math.round(W.rend * 100);
@@ -11160,18 +11159,22 @@ const Mesures = {
   },
   // (v196) l'éolienne et la géothermie s'ouvrent au centre de recherche ; la centrale nucléaire se construit par la recherche
   aTrouver(m){ return (m.id === 'eolienne' || m.id === 'geothermie') && !this.votee(m.id) && !Labo.fait('nat'); },
+  // le nom d'une chose, sans la phrase autour : « Construire un théâtre » → « Théâtre »
+  COURT: { arbres_ville: 'Des arbres dans les rues', tri: 'Trier avec la région', organiques: 'Composter avec la région', incineration: 'Incinérateur de la région', patrouille_jour: 'Police le jour', patrouille_nuit: 'Police la nuit',
+           lampes_maisons: 'Un lampadaire par maison', prevention: 'Économiser l\'eau', prevention_dechets: 'Moins de déchets', prix_eau: 'Prix de l\'eau', prix_teom: 'Taxe des ordures', prix_elec: 'Prix de l\'électricité', reseau: 'Réseau d\'eau neuf' },
+  court(m){ if(this.COURT[m.id]) return this.COURT[m.id]; const t = m.nom.replace(/^(Construire|Ouvrir|Installer|Créer|Creuser) (une |un |le |la |des |l')/, ''); return t[0].toUpperCase() + t.slice(1); },
   carte(m){
     const eur = n => Math.round(n).toLocaleString('fr-FR') + ' €';
     if(m.id === 'nucleaire' && !this.votee(m.id)) return '';
     if(this.aTrouver(m)) return '';      // (on ne montre pas ce que la recherche fera découvrir)
     if(m.quartier){
       const Qc = Quartier.enCours();
-      if(Qc) return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">La ville s'agrandit : tout sera prêt ${Quartier.quand(Qc.fin)}.</div></div>`;
+      if(Qc) return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${Qc.maisons} maisons, prêtes ${Quartier.quand(Qc.fin)}.</div></div>`;
       const c = Quartier.MODES.commune.coutMaison * Quartier.choix, ok = Budget.peutFinancer(c + this.du());
       if(!ok) Quartier.demande = false;
       const bas = Quartier.demande ? `<div style="font-weight:900;font-size:17px;margin:4px 0 8px">Voulez-vous agrandir la ville ?</div><div style="display:flex;gap:10px"><div class="go" data-agr="oui" style="flex:1;text-align:center">OUI</div><div class="go" data-agr="non" style="flex:1;text-align:center;background:linear-gradient(#EC8A66,#CE5F3E);border-color:#9C4228;box-shadow:0 4px 0 #87381F">NON</div></div>`
         : `<div class="go${ok ? '' : ' off'}" data-agr="1">Agrandir · ${eur(c)}</div>`;
-      return `<div class="carte" style="grid-column:1/-1"><div class="t">${m.ico} ${m.nom}</div><div class="d">${Quartier.choix} maisons de plus autour de la ville, prêtes demain.</div>${bas}</div>`;
+      return `<div class="carte" style="grid-column:1/-1"><div class="t">${m.ico} ${m.nom}</div><div class="d">${Quartier.choix} maisons de plus.</div>${bas}</div>`;
     }
     if(m.emprunt){
       const d = Budget.dette(), pl = Budget.plafond();
@@ -11192,8 +11195,8 @@ const Mesures = {
       const fmt = c => val(c).toFixed(2).replace('.', ',') + (k === 'eau' ? ' € le m³' : k === 'elec' ? ' € le kWh' : ' € par habitant et par mois');
       const rec = c => Math.round(k === 'eau' ? Budget.eau().conso * val(c) * 30 : k === 'elec' ? Budget.elec().habC * val(c) * 30 : hab * val(c));
       const d = dem - auj;
-      return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div>
-        <div class="e">Aujourd'hui : ${fmt(auj)} · ${eur(rec(auj))} par mois${d ? `<br>Demain : ${fmt(dem)} · ${eur(rec(dem))} par mois · ${d > 0 ? '−' : '+'}${2 * Math.abs(d)} points de bonheur` : ''}</div>
+      return `<div class="carte"><div class="t">${m.ico} ${this.court(m)}</div>
+        <div class="puces"><span class="b">+${eur(rec(dem))} par mois</span>${d ? `<span class="${d > 0 ? 'm' : 'b'}">${d > 0 ? '−' : '+'}${2 * Math.abs(d)} % de bonheur demain</span>` : ''}</div>
         <div class="taux" style="align-items:center"><span data-cran="${k}|-1" style="font-size:18px;padding:4px 16px">−</span><b style="min-width:64px;text-align:center">${val(dem).toFixed(2).replace('.', ',')} €</b><span data-cran="${k}|1" style="font-size:18px;padding:4px 16px">+</span></div></div>`;
     }
     if(m.taxe){
@@ -11218,74 +11221,35 @@ const Mesures = {
     if(m.ecole && m.requiert && !this.prise(m.requiert)) return '';      // (v198) on découvre les écoles une à une
     if(m.bientot) return `<div class="carte bientot"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="soon">Bientôt${m.seuil ? ' · à partir de ' + m.seuil.toLocaleString('fr-FR') + ' habitants' : ''}</div></div>`;
     const g = this.gain(m), pris = this.prise(m.id);
-    const rond = n => { n = Math.abs(n); return n < 10 ? Math.round(n) : n < 100 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10; };
-    const effet = [];
-    if(m.capte && m.canal){
-      const hab = game.population != null ? game.population : Housing.target();
-      const t = hab * (pris ? Budget.flux().F[m.canal] : Budget.flux(m.id).F[m.canal]) / 1000;
-      const P = Budget.FILIERES[m.canal], pt = P.t + P.taxe;
-      const f2 = x => x.toFixed(2).replace('.', ',');
-      const cp = this.capOf(m);
-      effet.push(m.cap ? `prend ${f2(t)} t ${m.quoi || 'de déchets'} par jour, sur ${f2(cp)} t possibles${t >= cp - 0.005 ? ' : plein, le reste continue ailleurs' : ''}`
-                       : `prend ${f2(t)} t ${m.quoi || 'de déchets'} par jour`);
-      effet.push(pt < 0 ? `rapporte ${rond(-pt)} € la tonne` : `${rond(pt)} € la tonne${P.taxe ? ` (dont ${rond(P.taxe)} € de taxe)` : ''}`);
+    const effet = [], pc = x => Math.round(Math.abs(x) * 100), bon = (t, b) => effet.push(`<span class="${b ? 'b' : 'm'}">${t}</span>`);
+    if(m.satisf) bon(`${m.satisf > 0 ? '+' : '−'}${Math.abs(m.satisf)} % de bonheur`, m.satisf > 0);
+    if(m.nuis) bon(`−${m.nuis[0]} % pour les voisins`, false);
+    if(!pris){
+      if(m.dom === 'dechets'){ const d = Budget.enfouis() - Budget.enfouis(m.id); if(pc(d) > 0) bon(`${d > 0 ? '−' : '+'}${pc(d)} % de déchets enfouis`, d > 0); }
+      if(m.dom === 'eau'){ const a = Budget.eau(), b = Budget.eau(m.id); if(m.conso) bon(`−${pc(m.conso)} % d'eau consommée`, true); if(pc(b.traite - a.traite) > 0) bon(`+${pc(b.traite - a.traite)} % d'eaux usées traitées`, true); }
+      if(m.capKWh){ const d = Budget.renouvelable(m.id) - Budget.renouvelable(); if(pc(d) > 0) bon(`+${pc(d)} % d'énergie renouvelable`, true); }
+      { const a = Budget.air().pm, d = Budget.air(m.id).pm - a; if(a > 0 && pc(d / a) > 0) bon(`${d > 0 ? '+' : '−'}${pc(d / a)} % de pollution`, d < 0); }
+      if(m.lampes){ const n = Lampes.aPoser().length; if(n) bon(`${eur(n * Budget.ELEC.poseLampe)} à la pose`, false); }
+      { const x = Math.abs(g), r = x < 100 ? Math.round(x / 10) * 10 : Math.round(x / 100) * 100; if(r > 0) bon(`${g > 0 ? '+' : '−'}${r.toLocaleString('fr-FR')} € par mois`, g > 0); }
+      if(m.requiert && !this.prise(m.requiert)) bon(`il faut d'abord : ${this.court(this.de(m.requiert)).toLowerCase()}`, false);
     }
-    if(m.reduit && m.reduit.tout) effet.push(`−${rond(m.reduit.tout * 100)} % de déchets sur toute la ville`);
-    if(m.reduit && m.reduit.tout && m.effet && m.effet.admin) effet.push(`coûte ${rond(m.effet.admin * 30 * (game.population || 1000))} € par mois`);
-    else if(m.capte || m.reduit || m.bascule){ const avant = Budget.enfouis(), apres = Budget.enfouis(m.id); if(!pris && avant - apres > 0.001) effet.push(`−${rond((avant - apres) * 100)} % de déchets enfouis`); }
-    if(m.dom === 'eau' && !m.prixTaxe && !pris){
-      const a = Budget.eau(), b = Budget.eau(m.id);
-      if(m.conso) effet.push(`−${rond(-m.conso * 100)} % d'eau sur toute la ville`);
-      if(m.coutEau) effet.push(`coûte ${rond(m.coutEau * 30)} € par mois`);
-      if(m.rend && b.achete < a.achete) effet.push(`−${rond((1 - b.achete / a.achete) * 100)} % d'eau achetée (les fuites)`);
-      if(m.rend && b.cout < a.cout - 1) effet.push(`coût de l'eau −${rond((1 - b.cout / a.cout) * 100)} %`);
-    }
-    if(m.coutJour) effet.push(m.bat ? `ensuite ${rond(m.coutJour * 30 * (m.ecole ? Ecoles.nb(m.id) : 1))} € par mois (${m.cameras ? 'entretien, abonnement' : 'fonctionnement, entretien'})` : `coûte ${rond(m.coutJour * 30)} € par mois`);
-    if(m.assain) effet.push(`au départ : qualité ${Math.round(this.STATION.pas * 100)} %, taille ${this.STATION.m3} m³ par jour ; ensuite on améliore l'une et l'autre, ou on en construit d'autres`, `${Budget.EAU.assainStation.toFixed(2).replace('.', ',')} € le m³ traité`);
-    if(m.capKWh){
-      const El = Budget.elec(pris ? null : m.id), p = this.capOf(m), kwh = x => Math.round(x).toLocaleString('fr-FR') + ' kWh';
-      effet.push(`produit ${kwh(p)} par jour${El.part[m.id] < p - 1 ? ` : ${kwh(El.part[m.id])} pour la ville, le reste vendu au réseau` : ''}`);
-      effet.push(`vendu ${m.rachat.toFixed(2).replace('.', ',')} € le kWh (le réseau nous le vend ${Budget.ELEC.achat.toFixed(2).replace('.', ',')} €)`);
-      effet.push(`entretien ${rond(p * m.opex * 30).toLocaleString('fr-FR')} € par mois`);
-    }
-    if(m.id === 'arbres_ville'){ const A = Budget.ARBRES; effet.push(pris ? `${Budget.arbresPlantes()} arbres plantés` : `150 arbres · entretien ${Math.round(150 * A.entretienAn / 12)} € par mois`); }
-    if(m.cameras && pris) effet.push(`${Cameras.nombre()} caméras sur les lampadaires`);
-    if(m.lampes){
-      const E = Budget.ELEC, a = pris ? 0 : Lampes.aPoser().length, kL = Budget.led() ? E.lampeLed : E.lampe;
-      if(a) effet.push(`${a} lampadaires à poser · ${eur(a * E.poseLampe)} le jour de la pose`, `${Math.round(a * kL).toLocaleString('fr-FR')} kWh d'électricité par nuit`);
-      else effet.push(`${(Budget.etat().lampesPosees || 0).toLocaleString('fr-FR')} lampadaires posés`);
-    }
-    if(m.pollution && !pris) effet.push(`${m.pollution > 0 ? '+' : '−'}${Math.abs(m.pollution * 0.16).toFixed(1).replace('.', ',')} µg/m³ de particules dans l'air`);
-    if(m.capKWh && !pris && m.id !== 'nucleaire'){ const a = Budget.renouvelable(), b = Budget.renouvelable(m.id); if(b > a + 0.005) effet.push(`énergie renouvelable : ${Math.floor(a * 100)} % → ${Math.floor(b * 100)} %`); }
-    if(m.id === 'nucleaire' && !pris) effet.push('ne compte pas comme énergie renouvelable');
-    if(m.remplace && !pris) effet.push(`remplace : ${this.de(m.remplace).nom.toLowerCase()}`);
-    if(m.requiert && !this.prise(m.requiert) && !pris) effet.push(`il faut d'abord : ${this.de(m.requiert).nom.toLowerCase()}`);
-    if(!pris && Math.abs(g) >= 1 && !(m.coutJour && !m.bat && Math.abs(g + m.coutJour * 30) < 30)) effet.push(`au total : ${g >= 0 ? '+' : '−'}${rond(g).toLocaleString('fr-FR')} € par mois`);
-    if(m.satisf) effet.push(`${m.satisf > 0 ? '+' : '−'}${Math.abs(m.satisf)} % de satisfaction`);
-    if(m.nuis){
-      const N = Budget.nuisance(m), dist = (m.nuis[1] * 15).toLocaleString('fr-FR') + ' m';
-      if(!(N && pris && !N.maisons)) effet.push(N && pris ? `−${m.nuis[0]} % de satisfaction pour ${N.maisons} maison${N.maisons > 1 ? 's' : ''} à moins de ${dist} : −${Math.round(N.points)} point${Math.round(N.points) > 1 ? 's' : ''} pour la ville`
-                           : `−${m.nuis[0]} % de satisfaction pour les habitants à moins de ${dist}`);
-    }
-    if(pris && Sites.est(m)) return Sites.carte(m, effet.join(' · '));
+    if(pris && Sites.est(m)) return Sites.carte(m, '');
     const r = Budget.etat().mesures[m.id], emp = m.bat ? Budget.aEmprunter(m.cout) : 0;
-    const attente = r && !pris ? (m.bat ? 'En service demain' : 'Décidée · en vigueur demain') : '';
+    const attente = r && !pris ? (m.bat ? 'En service demain' : 'En vigueur demain') : '';
     const bout = pris && !m.bat ? (r.fin ? `<div class="attente tap stop" data-annuler="${m.id}">S'arrête demain<small>toucher pour la garder</small></div>`
                                          : `<div class="ok tap" data-annuler="${m.id}">✓ En vigueur<small>toucher pour l'arrêter</small></div>`)
       : pris ? `<div class="ok">✓ En service</div>`
-      : attente && m.bat && r.du ? `<div class="attente tap" data-annuler="${m.id}">En service demain · ${eur(r.du)}<small>toucher pour annuler (jusqu'à minuit)</small></div>`
+      : attente && m.bat && r.du ? `<div class="attente tap" data-annuler="${m.id}">En service demain · ${eur(r.du)}<small>toucher pour annuler</small></div>`
       : attente && !m.bat ? `<div class="attente tap" data-annuler="${m.id}">${attente}<small>toucher pour annuler</small></div>`
       : attente ? `<div class="attente">${attente}</div>`
-      : m.bat ? `<div class="go${Budget.peutFinancer(m.cout + this.du()) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(caisse à −${fmtMoneyShort(game.money - m.cout < 0 ? m.cout - game.money : 0)})</small>` : ''}</div>`
-      : `<div class="go" data-prendre="${m.id}">Appliquer dès demain</div>`;
-    if(m.ecole && Ecoles.PAR[m.id]) effet.push(pris ? Ecoles.suite(m.id) : `ensuite, la ville en ouvre un autre toute seule tous les ${Ecoles.PAR[m.id].toLocaleString('fr-FR')} habitants`);
-    const titre = m.ecole && pris ? Ecoles.titre(m.id) : m.nom;
-    if(m.ecole) return `<div class="carte"><div class="t">${m.ico} ${titre}</div>${bout}</div>`;
-    return `<div class="carte"><div class="t">${m.ico} ${titre}</div><div class="d">${m.txt}</div><div class="e">${effet.join(' · ')}</div>${bout}</div>`;
+      : m.bat ? `<div class="go${Budget.peutFinancer(m.cout + this.du()) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}</div>`
+      : `<div class="go" data-prendre="${m.id}">Appliquer</div>`;
+    const titre = m.ecole && pris ? Ecoles.titre(m.id) : this.court(m);
+    return `<div class="carte"><div class="t">${m.ico} ${titre}</div>${m.ecole ? '' : `<div class="puces">${effet.join('')}</div>`}${bout}</div>`;
   },
   // (v155) le bilan d'un service : ce qu'on consomme, ce que ça rapporte, ce que ça coûte, et une barre
   tuile(ico, titre, val, lignes){
-    return `<div class="bz"><div class="bz-t">${ico} ${titre}</div><div class="bz-v">${val}</div>${typeof lignes === 'string' ? `<div class="bz-p">${lignes}</div>` : ''}</div>`;
+    return `<div class="bz"><div class="bz-t">${ico} ${titre}</div><div class="bz-v">${val}</div></div>`;
   },
   barre(titre, P){
     const tot = P.reduce((n, p) => n + p.v, 0) || 1;
@@ -11306,7 +11270,7 @@ const Mesures = {
       ${this.tuile('🧾', 'Coût', e(W.cout) + ' <small>par mois</small>', (W.cout / 30 / Math.max(1, W.conso)).toFixed(2).replace('.', ',') + ' € le m³')}
     </div>
     <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan de l'eau : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par mois</div>
-    ${this.barre('Où vont nos eaux usées', [{ n: 'Traitées par notre station', v: W.traiteSt, c: '#4FB3BF' }, { n: 'Dans la rivière, sans traitement', v: W.brut, c: '#8A6B3E' }])}
+    ${this.barre('Où vont nos eaux usées', [{ n: 'Traitées', v: W.traiteSt, c: '#4FB3BF' }, { n: 'Non traitées', v: W.brut, c: '#8A6B3E' }])}
     ${Egout.point() ? '<div class="mz-retour" data-voir="egout" style="margin:8px 0 0">🏞️ Voir la rivière</div>' : ''}`;
   },
   bilanElec(){
@@ -11348,7 +11312,7 @@ const Mesures = {
     T.push(this.tuile('🌳', 'La nature', (nat > 0 ? '+ ' : '− ') + f1(nat) + u, `${Budget.arbres().toLocaleString('fr-FR')} arbres`), this.tuile('🌫️', "L'air de la ville", '= ' + f1(tot) + u));
     return `<div class="mz-bilan" style="grid-template-columns:repeat(${T.length},minmax(0,1fr))">${T.join('')}
     </div>
-    ${this.barre("D'où viennent les particules fines de la ville", [
+    ${this.barre("D'où vient la pollution", [
       { n: 'Maisons et immeubles', v: A.maisons, c: '#E0A45A' }, { n: 'Commerces, équipements', v: A.autres, c: '#7FA8C9' },
       { n: 'Installations', v: A.usines, c: '#8A6F8F' }])}`;
   },
@@ -11373,7 +11337,7 @@ const Mesures = {
       ${this.tuile('🧾', 'Coût', e(cout) + ' <small>par mois</small>', Math.round(cout / 30 / Math.max(0.01, t)).toLocaleString('fr-FR') + ' € la tonne')}
     </div>
     <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan des déchets : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par mois</div>
-    ${this.barre("Où partent nos déchets (l'État veut 10 % enfouis au plus)", [
+    ${this.barre("Où partent nos déchets", [
       { n: 'Recyclés', v: g('tri', 'recy'), c: '#F2C14A' }, { n: 'Compostés', v: g('maison', 'compost', 'metha'), c: '#8BB55A' },
       { n: 'Incinérés', v: g('incin', 'incinc'), c: '#E0763C' }, { n: 'Enfouis', v: g('enf', 'enfc'), c: '#7D8792' }])}`;
   },
@@ -11415,8 +11379,8 @@ const Mesures = {
       else if(this.vue === 'air') h += this.bilanAir();
       else if(I.length && !h0) h += `<div class="mz-ind" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${this.indHTML(I)}</div>`;
       if(autres.length) h += `<div class="mz-cartes" style="margin-top:10px">${autres.map(m => this.carte(m)).join('')}</div>`;
-      if(normes.length) h += `<h3>Les mesures</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700">Gratuites le jour où on les décide : elles s'appliquent dès le lendemain, et leur coût (ou leur gain) passe dans le budget. Un jour de jeu compte pour un mois de budget.</p><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
-      if(bats.length) h += `<h3>${this.vue === 'ville' ? 'De nouvelles maisons' : 'Les constructions'}</h3><p style="margin:-2px 0 8px;font-size:12px;color:#6A7888;font-weight:700${this.vue === 'ville' ? ';display:none' : ''}">Décidé aujourd'hui, en service demain.</p><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
+      if(normes.length) h += `<h3>Les mesures</h3><div class="mz-cartes">${normes.map(m => this.carte(m)).join('')}</div>`;
+      if(bats.length) h += `<h3>${this.vue === 'ville' ? 'De nouvelles maisons' : 'Les constructions'}</h3><div class="mz-cartes">${bats.map(m => this.carte(m)).join('')}</div>`;
       if(!M.length && this.vue !== 'air') h += `<p style="margin-top:14px;font-size:14px;color:#6A7888;font-weight:800;text-align:center">Rien pour l'instant.</p>`;
     }
     c.innerHTML = h;
@@ -11743,7 +11707,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&vivant)se
 const eur=n=>Math.round(n).toLocaleString('fr-FR')+' €';
 function barre(){const o=S.cours&&V[S.cours];$('et').textContent=o?o.i+' '+o.n:'Aucune recherche en cours';$('es').textContent=o?Labo.quand():Labo.ouvert()?'Touche un médaillon qui brille':'Il faut d\'abord un centre de recherche';$('ej').style.width=o?S.t/o.j*100+'%':'0'}
 function fiche(o){sel=o;const f=$('fiche');if(!o){f.classList.remove('on');return}const e=etat(o);
- $('ou').textContent=o.br.n+(o.ch?' · '+CT[o.ch]:'')+(o.cote?' · facultatif':'');$('ou').style.color=`color-mix(in srgb,${o.c} 45%,#3A2412)`;$('nom').textContent=o.n;$('txt').textContent=o.flou?(o.idee?'Une idée de chemin, à valider ensemble.':'Cette place attend ton idée.'):o.t;
+ $('ou').textContent=o.br.n+(o.ch?' · '+CT[o.ch]:'')+(o.cote?' · facultatif':'');$('ou').style.color=`color-mix(in srgb,${o.c} 45%,#3A2412)`;$('nom').textContent=o.n;$('txt').hidden=true;$('txt').textContent=o.flou?(o.idee?'Une idée de chemin, à valider ensemble.':'Cette place attend ton idée.'):o.t;
  $('eff').replaceChildren(...o.e.map(t=>{const s=document.createElement('span');s.textContent=t;if(/(Bonheur|Air|Impôts) −|Électricité \+/.test(t))s.className='m';return s}));$('prix').textContent='';if(!o.flou)for(const t of['💶 '+eur(Labo.prix(o)),'⏳ 1 semaine']){const s=document.createElement('span');s.textContent=t;$('prix').append(s)}
  const b=$('go');b.hidden=!!o.flou;let av='';const manque=o.flou?[]:o.req.filter(i=>!fait(i));
  if(e==='pret'&&o.ch&&!pris('ch',o))av='Choix définitif : '+(q=>q.map(k=>CH[k]).join(' et ')+(q.length>1?' se fermeront':/^les /.test(CH[q[0]])?' se fermeront':' se fermera')+' pour toujours.')([...new Set(N.filter(q=>q.b===o.b&&q.ch&&q.ch!==o.ch).map(q=>q.ch))]);else if(e==='pret'&&o.sp&&!pris('sp',o))av='Choix définitif : tu perfectionnes '+SP[o.sp]+'. Tes autres installations restent en place, mais ne s\'amélioreront plus.';
