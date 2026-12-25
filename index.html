@@ -10276,7 +10276,7 @@ const Trame = {
 // planter des arbres garnit les rues. Rien n'est écrit dans la sauvegarde que leur nombre : la place de chacun se calcule.
 const Alignement = {
   ESS: ['tilleul', 'platane', 'erable', 'tilleul', 'merisier', 'charme'],
-  BASE: 0.6,
+  BASE: 0.06,
   actif(){ return !!(game && game.mesures && game.planV >= 3); },
   h(a, b, c){ const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x); },
   // toutes les places possibles, dans l'ordre où on les remplit (toujours le même)
@@ -10303,7 +10303,7 @@ const Alignement = {
   extra(){ return Math.max(0, game.arbresRue || 0); },
   planter(){
     if(!this.actif() || !world) return;
-    const P = this.places(), pairs = P.filter(z => z.o < 1.5).length, n = Math.min(P.length, Math.round(pairs * 1.5), Math.round(pairs * this.BASE) + this.extra());
+    const P = this.places(), pairs = P.filter(z => z.o < 1.5).length, norme = !!(game.services && game.services.arbres_ville), n = Math.min(P.length, norme ? Math.round(pairs * 1.5) : Math.round(pairs * this.BASE));      // (v206) la norme vaut pour toutes les rues, les nouvelles aussi
     for(let i = 0; i < n; i++){ const p = P[i], g = this.h(p.u, p.v, 9);
       world.decor.push({ t: 'tree', u: p.u, v: p.v, sp: SPECIES_OK(p.sp), size: 0.6 + g * 0.1, bucket: 0, tone: Math.floor(g * 3), planted: true, edge: true, rue: true, born: null }); }
     Fleurs.planter(P.slice(n));
@@ -11304,6 +11304,7 @@ const Mesures = {
       if(m.dom === 'eau'){ const a = Budget.eau(), b = Budget.eau(m.id); if(m.conso) bon(`−${pc(m.conso)} % d'eau consommée`, true); if(pc(b.traite - a.traite) > 0) bon(`+${pc(b.traite - a.traite)} % d'eaux usées traitées`, true); }
       if(m.capKWh){ const d = Budget.renouvelable(m.id) - Budget.renouvelable(); if(pc(d) > 0) bon(`+${pc(d)} % d'énergie renouvelable`, true); }
       { const a = Budget.air().pm, d = Budget.air(m.id).pm - a; if(a > 0 && pc(d / a) > 0) bon(`${d > 0 ? '+' : '−'}${pc(d / a)} % de pollution`, d < 0); }
+      if(m.id === 'arbres_ville') bon(`−${Math.round(150 * Budget.ARBRES.entretienAn / 12)} € par mois`, false);      // (l'entretien, que le calcul du budget ne voit qu'une fois les arbres plantés)
       if(m.lampes){ const n = Lampes.aPoser().length; if(n) bon(`${eur(n * Budget.ELEC.poseLampe)} à la pose`, false); }
       { const x = Math.abs(g), r = x < 100 ? Math.round(x / 10) * 10 : Math.round(x / 100) * 100; if(r > 0) bon(`${g > 0 ? '+' : '−'}${r.toLocaleString('fr-FR')} € par mois`, g > 0); }
       if(m.requiert && !this.prise(m.requiert)) bon(`il faut d'abord : ${this.court(this.de(m.requiert)).toLowerCase()}`, false);
@@ -11346,7 +11347,7 @@ const Mesures = {
     </div>
     <div class="bz-solde" style="color:${solde >= 0 ? '#2F9D5C' : '#C2453F'}">Bilan de l'eau : ${solde >= 0 ? '+' : '−'}${e(Math.abs(solde))} par mois</div>
     ${this.barre('Où vont nos eaux usées', [{ n: 'Traitées', v: W.traiteSt, c: '#4FB3BF' }, { n: 'Non traitées', v: W.brut, c: '#8A6B3E' }])}
-    ${Egout.point() ? '<div class="mz-retour" data-voir="egout" style="margin:8px 0 0">🏞️ Voir la rivière</div>' : ''}`;
+    `;
   },
   bilanElec(){
     const El = Budget.elec(), e = n => Math.round(n).toLocaleString('fr-FR') + ' €', kwh = n => Math.round(n).toLocaleString('fr-FR') + ' kWh';
@@ -17851,7 +17852,6 @@ const Render = {
         drawGroundBase(w, h, c); MacroTexture.draw(c); drawDamier(w, h, c); drawUndergrowth(w, h, c); Champs.dessiner(c, w, h); Saison.sol(w, h); drawRiverFond(c); try{ Quais.dessiner(c); }catch(e){}
       });
       drawRiverAnim(cam);
-      if(Labo.canal()) try{ Egout.dessiner(cam); }catch(e){}          // (l'eau sale passe sous les ponts)
       Fond.couche('b', W, H, cam, (w, h, c) => {
         drawOutsideWash(w, h); drawPondHalo(c); drawRoads(c); drawSeepHalo(c);
         try{ Quais.ponts(c); }catch(e){}
@@ -17868,14 +17868,14 @@ const Render = {
       Champs.dessiner(cam, W, H);
       Saison.sol(W, H);
       drawRiver(cam);
-      if(Labo.canal()) try{ Egout.dessiner(cam); }catch(e){}
       drawOutsideWash(W, H);
       drawPondHalo(cam);
       drawRoads(cam);        // départementale comprise
       drawSeepHalo(cam);
     }
     drawParkings(cam);
-    try{ if(!Labo.canal()) Egout.dessiner(cam); Reseau.dessiner(cam); }catch(e){ if(!Egout._err){ Egout._err = 1; console.error(e); } }
+    // (v206) le rejet des égouts (la vanne, l'eau marron) n'est plus dessiné ; on y reviendra peut-être
+    try{ Reseau.dessiner(cam); }catch(e){ if(!Egout._err){ Egout._err = 1; console.error(e); } }
     drawTrafficMarks(cam);
     drawPonds(cam);
     drawCanals(cam);
