@@ -2967,7 +2967,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v222</div>
+      <div class="menu-foot">Prototype · v223</div>
     </div>
   </div>
 
@@ -9042,7 +9042,6 @@ const Budget = {
     { k: 'securite',  nom: "Sécurité : police municipale, caméras", v: 0 },
     { k: 'loisirs',   nom: "Loisirs et fleurissement", v: 0 },
     { k: 'nature',    nom: "Nature : zone protégée, étang", v: 0 },
-    { k: 'transports', nom: "Transports : bus, tram, métro, train", v: 0 },
     { k: 'ecoles',    nom: "Enseignement et recherche", v: 0 }
   ],
   etat(){
@@ -9333,7 +9332,7 @@ const Budget = {
   coef(k, extra){
     if(k === 'eau') return Math.max(0, this.eau(extra).coutHab);
     if(k === 'elec'){ const El = this.elec(extra); return El.cout / Math.max(1, El.hab); }
-    if(k === 'securite' || k === 'loisirs' || k === 'nature' || k === 'transports' || k === 'ecoles'){ const hab = Math.max(1, game.population || 1000); return this.actives(extra).filter(m => (m.poste || 'securite') === k).reduce((n, m) => n + (m.coutJour || 0) * (m.ecole ? Ecoles.nb(m.id) : 1), 0) * this.MOIS / hab; }
+    if(k === 'securite' || k === 'loisirs' || k === 'nature' || k === 'ecoles'){ const hab = Math.max(1, game.population || 1000); return this.actives(extra).filter(m => (m.poste || 'securite') === k).reduce((n, m) => n + (m.coutJour || 0) * (m.ecole ? Ecoles.nb(m.id) : 1), 0) * this.MOIS / hab; }
     const P = this.POSTES.find(x => x.k === k);
     const X = this.MOIS; let v = P ? P.v * X : 0;
     if(k === 'traitement' || k === 'taxes') v = this.coutDechets(extra)[k];
@@ -10949,10 +10948,10 @@ const Mesures = {
       txt: "Des livres, des films, des jeux, des ordinateurs, des ateliers pour les enfants et les anciens.",
       cout: 220000, coutJour: 80, poste: 'loisirs', satisf: 3 },
     // (v222) les transports : moins de voitures, donc un air plus propre (« voitures » : la part de la pollution des rues en moins)
-    { id: 'bus', dom: 'transports', bat: true, type: 'arret', ico: "🚌", nom: "Ouvrir une ligne de bus", txt: "", cout: 80000, coutJour: 30, poste: 'transports', satisf: 2, voitures: 0.08 },
-    { id: 'tram', dom: 'transports', bat: true, type: 'rail_tram', ico: "🚋", nom: "Construire une ligne de tram", txt: "", cout: 600000, coutJour: 90, poste: 'transports', satisf: 4, voitures: 0.14 },
-    { id: 'metro', dom: 'transports', bat: true, type: 'tr_metro', ico: "🚇", nom: "Construire une ligne de métro", txt: "", cout: 3000000, coutJour: 250, poste: 'transports', satisf: 6, voitures: 0.22 },
-    { id: 'train', dom: 'transports', bat: true, type: 'tr_gare', ico: "🚆", nom: "Construire une ligne de train", txt: "", cout: 1500000, coutJour: 150, poste: 'transports', satisf: 5, voitures: 0.1 },
+    { id: 'bus', dom: 'transports', bat: true, type: 'arret', requiert: 'college', ico: "🚌", nom: "Ouvrir une ligne de bus", txt: "", cout: 80000, satisf: 2, voitures: 0.08 },
+    { id: 'tram', dom: 'transports', bat: true, type: 'rail_tram', requiert: 'lycee', ico: "🚋", nom: "Construire une ligne de tram", txt: "", cout: 600000, satisf: 4, voitures: 0.14 },
+    { id: 'metro', dom: 'transports', bat: true, type: 'tr_metro', requiert: 'universite', ico: "🚇", nom: "Construire une ligne de métro", txt: "", cout: 3000000, satisf: 6, voitures: 0.22 },
+    { id: 'train', dom: 'transports', bat: true, type: 'tr_gare', requiert: 'centre_recherche', ico: "🚆", nom: "Construire une ligne de train", txt: "", cout: 1500000, satisf: 5, voitures: 0.1 },
     { id: 'loisir_cinema', dom: 'bonheur', bat: true, loisir: true, fp: 2, ico: "🎬", nom: "Construire un cinéma",
       txt: "Une salle de cinéma de bourg, avec sa marquise et ses affiches. Les films sortent ici en même temps qu'en ville.",
       cout: 300000, coutJour: 60, poste: 'loisirs', satisf: 5 },
@@ -11071,7 +11070,7 @@ const Mesures = {
     const B = this.batis(m); game.buildings = game.buildings.filter(b => B.indexOf(b) < 0 && !(m.cameras && b.norme === 'cameras'));
     if(m.cameras) game.buildings.forEach(b => { delete b.camera; });
     if(game.services) delete game.services[m.id];
-    if(m.voitures) roadStamp++;
+    if(m.voitures){ roadStamp++; if(game.services) delete game.services['n_' + m.id]; }
     if(m.id === 'centre_recherche') Labo.etat().cours = null;
     Housing.invalidate(); Power.invalidate(); Budget._nz = null;
     try{ World.build(game.seed, game.buildings, game.cleared, game.planted); Champs.appliquer(); }catch(e){ if(window.__dbg) throw e; }
@@ -11111,7 +11110,7 @@ const Mesures = {
   prendre(id){
     const m = this.de(id);
     if(!m || m.bientot || m.emprunt || m.taxe || m.tranches || m.fixe || m.quartier || this.votee(id) || this.aTrouver(m) || id === 'nucleaire') return;
-    if(m.requiert && !(m.ecole ? this.prise(m.requiert) : this.votee(m.requiert))){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(`Il faut d'abord : ${this.de(m.requiert).nom}`); return; }
+    if(m.requiert && !(m.ecole || m.dom === 'transports' ? this.prise(m.requiert) : this.votee(m.requiert))){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(`Il faut d'abord : ${this.de(m.requiert).nom}`); return; }
     const g = Budget.etat(), M1 = Jour.minuitApres(Date.now());
     this.convertirStation(1);
     let fin = null;
@@ -11327,7 +11326,7 @@ const Mesures = {
 #mesures .carte .go.off{background:#B7C2CC}
 #mesures .carte .ok{margin-top:auto;font-weight:900;color:#2F9D5C;font-size:13px}
 #mesures .attente.tap,#mesures .ok.tap{cursor:pointer}#mesures .attente small,#mesures .ok small{display:block;font-size:11px;font-weight:700;opacity:.75}
-#mesures .ok.tap{background:#E3F4EA;border-radius:999px;padding:6px 12px;text-align:center}#mesures .attente.stop{background:#FBE3E1;color:#A2392F}
+#mesures .ok.tap{background:#E3F4EA;border-radius:999px;padding:6px 12px;text-align:center}#mesures .attente.verrou{background:#E9E0CC;color:#6B5A45}#mesures .attente.stop{background:#FBE3E1;color:#A2392F}
 #mesures .carte .soon{margin-top:auto;font-weight:800;color:#8796A5;font-size:12.5px}
 #mesures .casse{align-self:flex-start;background:#F6DDD8;color:#A2392F;border:2px solid #DDA79E;border-radius:999px;padding:4px 14px;font-weight:900;font-size:13px;cursor:pointer}#mesures .casse.non{background:#EADFC6;color:#5B4630;border-color:#CDBB93}`;
     document.head.appendChild(st);
@@ -11464,12 +11463,13 @@ const Mesures = {
     // une mesure : un interrupteur ; une construction : son prix
     if(!m.bat){ const on = r && !r.fin, attend = r && (r.fin || !pris);
       return boite(this.court(m), this.effets(m) + (n && !Admin.on ? this.puce('🔧', this.prixDe(n), false) : ''), `<div class="inter${on ? ' on' : ''}" ${r ? 'data-annuler' : 'data-prendre'}="${m.id}"><i></i>${attend ? '<small>demain</small>' : ''}</div>`); }
+    if(!r && m.dom === 'transports' && !this.prise(m.requiert)) return boite(this.court(m), this.effets(m), `<div class="attente tap verrou" data-vue="savoir">${Dessin.ic('_cadenas', '18px')} ${this.court(this.de(m.requiert))}</div>`);
     return boite(this.court(m), m.ecole ? '' : this.effets(m), r ? `<div class="attente tap" ${r.du ? `data-annuler="${m.id}"` : ''}>Demain${r.du ? ' ✕' : ''}</div>` : `<div class="go${Budget.peutFinancer(m.cout + this.du()) ? '' : ' off'}" data-prendre="${m.id}">${this.prixDe(m.cout)}</div>`);
   },
   ouiNon(q, oui, non){ return `<div class="onq">${q}</div><div class="on"><div class="go" ${oui}>OUI</div><div class="go rouge" ${non}>NON</div></div>`; },
   // ce qui est déjà construit : une étiquette, avec une croix pour détruire
   faite(m){
-    const x = this.destructible(m), r = Budget.etat().mesures[m.id], t = `${Dessin.de(m, '24px')} ${m.ecole || m.fixe ? this.court(m) + (Ecoles.nb(m.id) > 1 ? ' ×' + Ecoles.nb(m.id) : '') : this.court(m)}`;
+    const x = this.destructible(m), r = Budget.etat().mesures[m.id], t = `${Dessin.de(m, '24px')} ${m.ecole || m.fixe ? this.court(m) + (Ecoles.nb(m.id) > 1 ? ' ×' + Ecoles.nb(m.id) : '') : this.court(m) + (m.dom === 'transports' && Transports.nb(m.id) > 1 ? ' ×' + Transports.nb(m.id) : '')}`;
     if(x && r && r.fin) return `<span class="faite fin" data-annuler="${m.id}">${t} <small>détruit demain</small> ↺</span>`;
     return `<span class="faite">${t}${x ? `<i data-casser="${m.id}|">✕</i>` : ' ✓'}</span>`;
   },
@@ -11619,7 +11619,7 @@ vie:[[['🤝','coeur','Maison des associations','Une salle, des chaises et plein
  ['sec','la sécurité','sécurité',['👮','bouclier','Police de quartier','Des agents que tout le monde connaît par leur prénom.',['Bonheur +2 %']],['🚒','flamme','Pompiers mieux équipés','Ils arrivent en moins de cinq minutes.',['Construit : une caserne','Bonheur +1 %']],['🛟','coeur','Secours en drone','Le défibrillateur arrive avant l\'ambulance.',['Bonheur +2 %']],['🕊️','etoile','La ville la plus sûre','On laisse son vélo sans cadenas.',['Bonheur +3 %','Habitants +5 %']],['💡','pile','Éclairage intelligent','Les lampadaires s\'allument quand quelqu\'un passe.',['Électricité −2 %','Bonheur +1 %']]]],
 eau:[[['📟','puce','Compteurs intelligents','Une fuite chez un habitant ? Il est prévenu le jour même.',['Eau −5 %']],['🌧️','nuage','Pluie récupérée','Des cuves sous les toits, pour arroser et laver.',['Eau −5 %']],['🌉','pont','Rivière canalisée','Des quais en pierre et des ponts. La ville peut enfin passer sur l\'autre rive.',['La ville s\'étend de l\'autre côté','Construit : des ponts'],300,3]],
  ['riv','la rivière vivante','rivière vivante',['🌾','feuille','Berges naturelles','On enlève le béton, les roseaux reviennent.',['Bonheur +2 %']],['🐟','goutte','Retour des poissons','Truites, saumons, et les hérons qui vont avec.',['Bonheur +2 %']],['🏊','coeur','Baignade en ville','Une plage au bout de la rue. L\'eau est contrôlée chaque matin.',['Bonheur +3 %']],null,['🛶','pont','Barques et guinguettes','Le dimanche, on rame et on mange au bord de l\'eau.',['Bonheur +1 %','Impôts +1 %']]],
- ['cru','la protection contre les crues','protection contre les crues',['🕳️','volcan','Bassins d\'orage','De grands réservoirs cachés sous les places.',['Bonheur +2 %']],null,['🚧','bouclier','Digues mobiles','Elles sortent du sol quand la rivière monte.',['Bonheur +3 %']],null,['📢','puce','Alerte crue','Toute la ville est prévenue deux jours avant.',['Bonheur +1 %']]]],
+ ['cru','la protection contre les crues','protection contre les crues',null,null,['🚧','bouclier','Digues mobiles','Elles sortent du sol quand la rivière monte.',['Bonheur +3 %']],null,['📢','puce','Alerte crue','Toute la ville est prévenue deux jours avant.',['Bonheur +1 %']]]],
 env:[[['🏡','maison','Toits végétalisés','De l\'herbe et des fleurs sur les toits.',['Une maison sur trois : toit planté','Air +3 %','Bonheur +1 %']],null,null],
  ['sau','la nature sauvage','nature sauvage',['🌲','arbre','Forêt protégée','Personne n\'y coupe plus un arbre.',['Air +5 %']],['🦌','feuille','Retour des animaux','Cerfs, castors et cigognes autour de la ville.',['Bonheur +2 %']],['🦅','etoile','Grande réserve','Un territoire entier rendu à la nature.',['Air +6 %','Bonheur +2 %']],['🐺','lune','Forêt ancienne','Dans cent ans elle sera immense. Elle commence aujourd\'hui.',['Air +8 %','Impôts +4 %']],['🥾','pont','Sentiers de découverte','Des cabanes pour regarder sans déranger.',['Bonheur +1 %']]],
  ['agr','les champs de demain','champs de demain',['🌾','soleil','Agriculture bio','Moins de produits, plus d\'oiseaux.',['Air +3 %','Bonheur +1 %']],null,['🥬','tour','Fermes verticales','Des salades sur dix étages, été comme hiver.',['Construit : 2 fermes verticales','Impôts +4 %','Bonheur +1 %']],null,['🐑','nuage','Ferme pour les enfants','Des moutons, des œufs et des bottes en caoutchouc.',['Bonheur +1 %']]]],
@@ -11642,7 +11642,7 @@ N.forEach(o => { o.j = 7; });          // (Marceau, 25/12) lancée le lundi, tro
 return { F, B, N, V, CH, CT, SP, pol, R };
   })()); },
   etat(){ const g = Budget.etat(); if(!g.labo) g.labo = { fait: [], vus: [], cours: null };
-    if(g.labo.arbre !== 222){ const L = g.labo, V = this.D().V; L.arbre = 222;
+    if(g.labo.arbre !== 223){ const L = g.labo, V = this.D().V; L.arbre = 223;
       // (une partie d'avant : les transports trouvés dans l'arbre deviennent ceux de la bulle, offerts)
       if(L.fait.some(i => /^(tra|col|dou|aut)/.test(i))){ [['tra2', 'bus'], ['col1', 'tram'], ['col3', 'metro'], ['col2', 'train']].forEach(([a, b]) => { if(L.fait.indexOf(a) >= 0 && !g.mesures[b]) g.mesures[b] = { t: Date.now(), chantier: Date.now(), debut: Date.now(), applique: 1 }; });
         game.buildings = game.buildings.filter(b => !(b.service === 'labo' && /^(tr_|arret$)/.test(b.type))); if(game.services) Object.keys(game.services).forEach(k => { if(/^labo_(tra|col|dou|aut)/.test(k)) delete game.services[k]; }); Housing.invalidate(); } L.fait = L.fait.filter(i => V[i]); L.vus = L.vus.filter(i => V[i]); if(L.cours && !V[L.cours.id]) L.cours = null;
@@ -11953,13 +11953,18 @@ const Transports = {
   // [recherche, image, combien, secondes par case, décalage sur la chaussée, longueur de l'ombre]
 L: [['bus', 'bus', 2, 0.62, 0.2, 15]],
   a(id){ return !!(game && game.mesures) && Mesures.engagee(id); },
+  // (v223) une ligne de plus tous les PAR habitants, sans rien payer
+  PAR: { bus: [3000, 6], tram: [5000, 5], metro: [8000, 5], train: [15000, 3] },
+  prevu(id){ const [p, max] = this.PAR[id]; return Math.min(max, 1 + Math.floor((game.population || 1000) / p)); },
+  nb(id){ return id === 'tram' ? Math.max(1, this.lignes().length) : Math.max(1, (game.services || {})['n_' + id] || 1); },
   // (v222) les arrêts de bus et les bouches de métro : au bord d'une rue, bien répartis, un peu plus nombreux quand la ville grandit
   poser(S){
     let fait = false; const pop = game.population || 1000;
-    [['bus', 'arret', Math.min(14, 3 + Math.floor(pop / 2000))], ['metro', 'tr_metro', Math.min(10, 3 + Math.floor(pop / 5000))]].forEach(([id, t, n]) => {
+['bus', 'tram', 'metro', 'train'].forEach(id => { if(!this.a(id)) return; const n = Math.max(S['n_' + id] || 0, this.prevu(id)); if(S['n_' + id] !== n){ S['n_' + id] = n; fait = true; } });
+    [['bus', 'arret', Math.min(14, 3 * this.nb('bus'))], ['metro', 'tr_metro', 3 * this.nb('metro')]].forEach(([id, t, n]) => {
       if(!this.a(id)) return; let k = game.buildings.filter(b => b.type === t && b.service === id).length;
       for(; k < n; k++){ if(!this.coin(t, id)) break; fait = true; } S[id] = k; });
-    if(this.a('tram') && !S.tram){ S.tram = 1; fait = true; }
+    if(this.a('tram')) S.tram = 1;
     if(this.a('train')){ const B = this.bande(); if(!B || pop > 1.5 * (B.g.pop0 || pop)){ if(this.gare(B && B.g)){ S.train = 1; fait = true; } } }
     if(fait) roadStamp++;
     return fait;
@@ -12011,7 +12016,8 @@ L: [['bus', 'bus', 2, 0.62, 0.2, 15]],
   // où est le train sur sa voie : il ralentit, s'arrête cinq secondes en gare, repart
   trains(t){
     const B = this.bande(); if(!B || !this.a('train')) return []; const S = CONFIG.mapSize, vt = 6, D = 16, tf = 2 * D / vt, arret = 5;
-    return [[1, this.V1, 0], [-1, this.V2, 0.5]].map(([sens, dv, dec]) => {
+    const Q = this.nb('train'), V = []; for(let k = 0; k < Q; k++) V.push([1, this.V1, k / Q], [-1, this.V2, (k + 0.5) / Q]);
+    return V.map(([sens, dv, dec]) => {
       const A = -12, Z = S + 12, d1 = sens > 0 ? B.g.u - A : Z - B.g.u, d2 = Z - A - d1, t1 = (d1 - D) / vt, t2 = (d2 - D) / vt, T = t1 + tf + arret + tf + t2 + 4; let x = (t + dec * T) % T, d;
       if(x < t1) d = x * vt; else if((x -= t1) < tf) d = d1 - D * (1 - x / tf) * (1 - x / tf); else if((x -= tf) < arret) d = d1; else if((x -= arret) < tf) d = d1 + D * (x / tf) * (x / tf); else d = d1 + D + (x - tf) * vt;
       if(d > Z - A) return null; const u = sens > 0 ? A + d : Z - d, v = B.g.v + dv;
@@ -12026,15 +12032,25 @@ L: [['bus', 'bus', 2, 0.62, 0.2, 15]],
     this._l = { k, v: b > a ? { v, a: Math.round(a) - 1, b: Math.round(b) + 1 } : null }; return this._l.v;
   },
   tram(){ return this.a('tram') && !!this.ligne(); },
+  lignes(){
+    if(!this.tram()) return []; const n = (game.services || {}).n_tram || 1, k = game.buildings.length + '|' + roadStamp + '|' + n; if(this._ls && this._ls.k === k) return this._ls.v;
+    const G = this.ligne(), v = [{ ax: 0, v: G.v, a: G.a, b: G.b }];
+    if(n > 1){ const M = roadLaneMap().tiles, S = CONFIG.mapSize, R = [], bon = (u, w) => { const t = M.get(u + ',' + w); return !!t && !t.hw && (!t.b || t.b.type !== 'road_paved') && !inRiver(u, w); };
+      for(let ax = 0; ax < 2; ax++) for(let c = 0; c < S; c++){ let q = 0; for(let x = 0; x <= S; x++){ if(x < S && (ax ? bon(c, x) : bon(x, c))) q++; else { if(q >= 13) R.push({ ax, v: c, a: x - q + 1, b: x - 2 }); q = 0; } } }
+      R.sort((p, q) => (q.b - q.a) - (p.b - p.a)); const loin = (p, q) => p.ax !== q.ax || Math.abs(p.v - q.v) >= 6 || p.a > q.b + 3 || q.a > p.b + 3;
+      for(const r of R){ if(v.length >= n) break; if(v.every(q => loin(r, q))) v.push(r); } }
+    this._ls = { k, v }; return v;
+  },
   // la voie : un tapis d'herbe au milieu de la grande rue, coupé aux carrefours, et deux rails
   voie(cam, map){
     this.rails(cam);
-    if(!this.tram()) return;
-    const T = this.ligne(), croise = u => map.tiles.has(u + ',' + (T.v + 1)) || map.tiles.has(u + ',' + (T.v - 1));
-    withIso(cam, () => {
-      ctx.lineCap = 'butt';
-      [[0.36, '#CFC7B6'], [0.31, '#74AE4C']].forEach(([w, c]) => { ctx.beginPath(); for(let u = T.a; u <= T.b; u++) if(!croise(u)){ ctx.moveTo(u - 0.5, T.v); ctx.lineTo(u + 0.505, T.v); } ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); });
-      [-0.09, 0.09].forEach(d => { [[0.05, 'rgba(60,52,40,0.35)', 0.012], [0.028, '#C3C8CC', 0]].forEach(([w, c, o]) => { ctx.beginPath(); ctx.moveTo(T.a - 0.5, T.v + d + o); ctx.lineTo(T.b + 0.5, T.v + d + o); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); }); });
+    this.lignes().forEach(T => {
+      const p = (x, y) => T.ax ? [y, x] : [x, y], croise = u => [1, -1].some(d => map.tiles.has(p(u, T.v + d).join(',')));
+      withIso(cam, () => {
+        ctx.lineCap = 'butt'; const trait = (x0, x1, y) => { ctx.moveTo(...p(x0, y)); ctx.lineTo(...p(x1, y)); };
+        [[0.36, '#CFC7B6'], [0.31, '#74AE4C']].forEach(([w, c]) => { ctx.beginPath(); for(let u = T.a; u <= T.b; u++) if(!croise(u)) trait(u - 0.5, u + 0.505, T.v); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); });
+        [-0.09, 0.09].forEach(d => { [[0.05, 'rgba(60,52,40,0.35)', 0.012], [0.028, '#C3C8CC', 0]].forEach(([w, c, o]) => { ctx.beginPath(); trait(T.a - 0.5, T.b + 0.5, T.v + d + o); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); }); });
+      });
     });
   },
   // tout ce qui roule (ou vole) en ce moment
@@ -12042,18 +12058,18 @@ L: [['bus', 'bus', 2, 0.62, 0.2, 15]],
     if(!game || !game.mesures) return [];
     const t = performance.now() / 1000, out = NormesRue.roule().concat(this.trains(t)), R = this.a('bus') ? Camion.route() : null;
     if(R && R.length > 2) this.L.forEach(([id, img, nb, sec, cote, om], q) => { if(!this.a(id)) return;
-      const n = R.length - 1, N = Math.min(nb * 3, nb + Math.floor(n / 260));
+      const n = R.length - 1, N = nb * this.nb('bus');
       for(let k = 0; k < N; k++){
         const x = (t / sec + n * (k + q * 0.31) / N) % n, i = Math.floor(x), f = x - i, a = R[i], b = R[i + 1]; if(!b) continue;
         const du = b[0] - a[0], dv = b[1] - a[1];
         out.push({ img, u: a[0] + du * f + dv * cote, v: a[1] + dv * f - du * cote, du, dv, om, h: 0 });
       } });
-    if(this.tram()){
+    this.lignes().forEach((T, q) => {
       // l'aller-retour, avec un arrêt de deux secondes toutes les sept cases
-      const T = this.ligne(), A = T.a + 1.2, B = T.b - 1.2, L = Math.max(2, B - A), pas = 7, vt = 1.7, segs = Math.ceil(L / pas), dur = L / vt + segs * 2, c = t % (2 * dur), aller = c < dur, tt = aller ? c : c - dur;
+      const A = T.a + (q ? 0.9 : 1.2), B = T.b - (q ? 0.9 : 1.2), L = Math.max(2, B - A), pas = 7, vt = 1.7, segs = Math.ceil(L / pas), dur = L / vt + segs * 2, c = (t + q * 5) % (2 * dur), aller = c < dur, tt = aller ? c : c - dur;
       let reste = tt, d = 0; for(let i = 0; i < segs; i++){ const l = Math.min(pas, L - i * pas), m = l / vt; if(reste < m){ const f = reste / m; d += l * (f * f * (3 - 2 * f)); reste = 0; break; } reste -= m; d += l; if(reste < 2){ reste = 0; break; } reste -= 2; }
-      out.push({ img: 'tram', u: aller ? A + d : B - d, v: T.v, du: aller ? 1 : -1, dv: 0, om: 26, h: 0, droit: 1 });
-    }
+      const x = aller ? A + d : B - d, s = aller ? 1 : -1; out.push({ img: 'tram', u: T.ax ? T.v : x, v: T.ax ? x : T.v, du: T.ax ? 0 : s, dv: T.ax ? s : 0, om: 26, h: 0, droit: 1 });
+    });
     return out;
   },
   dessiner(x, y, scale, p){
