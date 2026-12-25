@@ -10491,7 +10491,7 @@ const Mesures = {
     env:      ['🌳', 'Environnement'],
     bonheur:  ['🙂', 'Satisfaction'],
     securite: ['🛡️', 'Sécurité'],
-    savoir:   ['🎓', 'Écoles et recherche'],
+    get savoir(){ return ['🎓', typeof game !== 'undefined' && game && game.mesures && Labo.connu() ? 'Écoles et recherche' : 'Écoles']; },
     ville:    ['🏘️', 'Agrandir la ville']
   },
   // norme : gratuite le jour où on l'applique ; elle entre en vigueur le lendemain
@@ -10843,7 +10843,7 @@ const Mesures = {
     if(e) return e;
     const st = document.createElement('style');
     st.textContent = `
-#toast{z-index:95;white-space:normal;max-width:min(720px,86vw);text-align:center;line-height:1.35;height:auto}
+#toast{color:#4A2F1D;text-shadow:none;background:linear-gradient(#FFF9EA,#F1E1C0);border:2px solid #C9AE7C;box-shadow:0 4px 0 #B0925E,0 12px 26px rgba(4,20,18,.4);-webkit-backdrop-filter:none;backdrop-filter:none;z-index:95;white-space:normal;max-width:min(720px,86vw);text-align:center;line-height:1.35;height:auto}
 #mesures{position:absolute;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(12,22,34,.38);font-family:Nunito,system-ui,sans-serif}
 #mesures.show{display:flex}
 #mesures .mz{position:relative;width:min(96%,860px);max-height:92%;overflow:auto;-webkit-overflow-scrolling:touch;background:rgba(248,250,253,.97);border-radius:22px;box-shadow:0 14px 40px rgba(10,30,50,.35);padding:14px 16px 16px;color:#2C3A4A}
@@ -11035,7 +11035,7 @@ const Mesures = {
     if(m.tranches) return Reseau.carte(m);
     if(m.assain && this.prise(m.id)) return Sites.carte(m);
     if(m.fixe) return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="ok">✓ ${Ecoles.nb(m.id) > 1 ? Ecoles.nb(m.id) + ' en service' : 'En service'}</div></div>`;
-    if(m.ecole && m.requiert && !this.prise(m.requiert)) return `<div class="carte" style="opacity:.72"><div class="t">${m.ico} ${m.nom}</div><div class="soon">🔒 Il faut d'abord ${{ college: 'le collège', lycee: 'le lycée', universite: "l'université" }[m.requiert]}</div></div>`;
+    if(m.ecole && m.requiert && !this.prise(m.requiert)) return '';      // (v198) on découvre les écoles une à une
     if(m.bientot) return `<div class="carte bientot"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="soon">Bientôt${m.seuil ? ' · à partir de ' + m.seuil.toLocaleString('fr-FR') + ' habitants' : ''}</div></div>`;
     const g = this.gain(m), pris = this.prise(m.id);
     const rond = n => { n = Math.abs(n); return n < 10 ? Math.round(n) : n < 100 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10; };
@@ -11485,8 +11485,11 @@ return { F, B, N, V, CH, CT, SP, pol, R };
     this._E.ouvrir(); if(typeof Son !== 'undefined') Son.joue('clic');
   },
   fermer(){ const e = document.getElementById('labo'); if(e) e.classList.remove('show'); this.visible = false; if(this._E) this._E.fermer(); if(typeof Son !== 'undefined') Son.joue('clic'); if(Mesures.ouvert()) Mesures.rendre(); },
+  // (v198) la ville connaît-elle la recherche ? pas avant l'université
+  connu(){ return this.v() > 0 || Mesures.prise('universite') || Mesures.prise('centre_recherche'); },
   // la carte dans « Écoles et recherche »
   carte(){
+    if(!this.connu()) return '';
     const L = this.etat(), o = L.cours && this.D().V[L.cours.id], n = L.fait.length, neuf = L.fait.some(i => L.vus.indexOf(i) < 0);
     const txt = !this.ouvert() ? "Il faut un centre de recherche."
       : o ? `En cours : ${o.i} ${o.n}. ${this.quand()}.` : neuf ? "Une recherche vient d'aboutir !" : "Choisis une recherche.";
@@ -12534,7 +12537,7 @@ const Agrandir = {
   faire(b){
     const k = Agrandir.cible(b);
     const non = Agrandir.refus(b, k);
-    if(non){ UI.toast(non); Son.joue('refus'); return false; }
+    if(non){ Son.joue('refus'); UI.toast(non); return false; }
     const def = CONFIG.buildings[k], p = Agrandir.prix(b, k);
     Economy.spend(p);
     const duree = Tuto.chantier(def), instant = DEV.instantBuild || duree <= 0, maintenant = Date.now();
@@ -12667,7 +12670,7 @@ const Deplacer = {
     const b = Deplacer.b;
     if(!b || !placement) return false;
     const why = whyBlocked(placement.key, placement.u, placement.v);
-    if(why){ UI.toast(why); Son.joue('refus'); return false; }
+    if(why){ Son.joue('refus'); UI.toast(why); return false; }
     const def = defOf(b);
     b.u = placement.u; b.v = placement.v;
     if(needsStreet(def)){ const r = (streetSide(b.u, b.v, fpOf(def), def) || {}).dir | 0; if(r) b.r = r; else delete b.r; }
@@ -14770,7 +14773,7 @@ const Buildings = {
     const force = Tuto.poseForcee(key);
     if(force){ placement.u = force.u; placement.v = force.v; }
     const why = whyBlocked(key, placement.u, placement.v);
-    if(why){ UI.toast(why); Son.joue('refus'); return; }
+    if(why){ Son.joue('refus'); UI.toast(why); return; }
     if(!placement.stock && !CONFIGURABLE[def.kind] && !Economy.peutPayer(def.cost, def.name.toLowerCase())) return;
     if(placement.stock && Stock.n(key) <= 0){ Buildings.cancelPlacement(); UI.toast(`Plus de ${def.name.toLowerCase()} dans ton stockage`); return; }
 
@@ -17620,7 +17623,7 @@ const Render = {
     // (la nuit : la couche de lumière, et d'abord les lampadaires au ras du sol)
     if(!dims || dims.ciel){ Ciel.ouvrir(W, H); Ciel.rues(cam, W, H); }
     const list = [];
-    const margin = 150;
+    const margin = 150 + 130 * cam.scale;      // (v198) une grande fumée dépasse loin au-dessus de son bâtiment
     // Sur la grande carte, le zoom arrière met des milliers d'éléments à
     // l'écran : en dessous d'un certain niveau, on ne garde que les arbres.
     const fine = !DEV.lowFx && cam.scale >= 0.85;
@@ -17959,12 +17962,12 @@ const Fumee = {
   },
   // fume-t-elle ? presque toutes l'hiver, peu l'été (on cuisine)
   fume(b){
-    const n = Saison.nom(), p = n === 'Hiver' ? 0.85 : n === 'Automne' ? 0.5 : n === 'Printemps' ? 0.22 : 0.07;
+    const n = Saison.nom(), p = n === 'Hiver' ? 0.42 : n === 'Automne' ? 0.28 : n === 'Printemps' ? 0.14 : 0.05;
     let h = 2166136261; for(const ch of String(b.id || (b.u * 977 + b.v))) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
     return ((h >>> 0) % 1000) / 1000 < p;
   },
   noter(k, x, y, scale, b){
-    if(DEV.lowFx || scale < 0.6 || !b || !b.id || b.constructionEnd || this.L.length > 60) return;
+    if(DEV.lowFx || scale < 0.42 || !b || !b.id || b.constructionEnd || this.L.length > 400) return;
     const m = /^([a-z_]+?)(?:_s)?_p\d+_r(\d)$/.exec(k); if(!m) return;
     const usine = m[1] === 'incinerateur' || m[1] === 'centrale_nucleaire';
     const C = this.CHEM[m[1]]; if(!C || (!usine && !this.fume(b))) return;
@@ -17977,7 +17980,8 @@ const Fumee = {
   dessiner(){
     if(!this.L.length) return;
     const im = this.sprite(), t = performance.now() / 1000, F = Vent.f();
-    const a0 = ctx.globalAlpha, N = 6, DUR = 5;
+    // (v198) beaucoup de cheminées à l'écran : moins de bouffées chacune, mais aucune ne s'éteint
+    const z = game.camera.scale, a0 = ctx.globalAlpha * Math.max(0, Math.min(1, (z - 0.42) / 0.3)), N = 6, DUR = 5; if(a0 <= 0) return;
     for(const c of this.L){
       const s = c.s, ph = (c.g * 0.618) % 1;
       for(let i = 0; i < N; i++){
@@ -17985,14 +17989,14 @@ const Fumee = {
         // elle monte, gonfle, se couche avec le vent et s'efface
         const up = p * (40 + 8 * Math.sin(c.g + i)) * s / (0.6 + 0.4 * F);
         const dx = (p * p * 20 * F + Math.sin(t * 1.3 + i * 1.9 + c.g) * 2.2 * p) * s;
-        const r = (2.4 + p * 10.5) * s;
+        const r = (2.4 + p * 10.5) * s; if(c.y - up + r < 0 || c.x + dx + r < 0 || c.x + dx - r > innerWidth * 2) continue;
         const a = 0.8 * Math.min(1, p * 6) * Math.pow(1 - p, 0.7);
         if(a < 0.02) continue;
         ctx.globalAlpha = a0 * a;
         ctx.drawImage(im, c.x + dx - r, c.y - up - r, r * 2, r * 2);
       }
     }
-    ctx.globalAlpha = a0;
+    ctx.globalAlpha = 1;
   }
 };
 
@@ -25123,6 +25127,8 @@ const UI = {
     if(id === 'screen-menu' && typeof Partie !== 'undefined') Partie.menu();
   },
   toast(msg){
+    // (v198) dans la partie, rien ne s'affiche quand on décide quelque chose : le bouton le dit déjà. Seul un refus s'explique.
+    if(game && game.mesures && !(performance.now() - (Son.nonA || -1e9) < 60)) return;
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.add('show');
@@ -28916,6 +28922,7 @@ const Son = {
     if(Date.now() - p.t < 120000) Son.joue(p.nom);
   },
   joue(nom){
+    if(nom === 'refus') Son.nonA = performance.now();
     if(!Son.ctx || Son.ctx.state !== 'running'){
       if(nom === 'minuit') Son.promis = { nom, t: Date.now() };
       return;
