@@ -2964,7 +2964,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v208</div>
+      <div class="menu-foot">Prototype · v209</div>
     </div>
   </div>
 
@@ -8955,6 +8955,7 @@ function adoptGame(data, slot){
   if(game.mesures) Mesures.recaler(Jour.minuitApres(Date.now()));
   if(game.mesures && game.planV !== 4) VilleBase.resserrer();
   if(game.mesures){ let n = 0; game.buildings.forEach(b => { if(b.type === 'potager'){ b.type = b.id % 10 < 6 ? 'house' : 'fr_bourg'; b.r = b.id % 2; b.constructionEnd = null; n++; } }); if(n){ Housing.invalidate(); Power.invalidate(); } }
+  if(game.mesures) Sites.reunir();
   if(game.mesures && typeof Services !== 'undefined') Services.maj();
   Champs.init();
   Nouv.init();
@@ -9003,7 +9004,7 @@ const Admin = {
   },
   // après chaque décision
   brancher(){
-    [[Mesures, 'prendre'], [Mesures, 'annuler'], [Mesures, 'cran'], [Mesures, 'changerTaux'], [Sites, 'lancer'], [Reseau, 'lancer'], [Labo, 'lancer'], [Quartier, 'lancer']].forEach(([o, f]) => {
+    [[Mesures, 'prendre'], [Mesures, 'annuler'], [Mesures, 'detruire'], [Mesures, 'cran'], [Mesures, 'changerTaux'], [Sites, 'lancer'], [Reseau, 'lancer'], [Labo, 'lancer'], [Quartier, 'lancer']].forEach(([o, f]) => {
       const g = o[f]; o[f] = function(...a){ const r = g.apply(this, a); Admin.agir(); return r; }; });
     // les boutons ne montrent plus de prix
     const g = Mesures.rendre; Mesures.rendre = function(...a){ const r = g.apply(this, a);
@@ -9248,6 +9249,7 @@ const Budget = {
     return { maisons: n, part: tot ? pres / tot : 0, points: m.nuis[0] * (tot ? pres / tot : 0) };
   },
   nuisances(){
+    return 0;      // (v209) on ne compte plus la gêne des voisins
     const k = game.buildings.length + '|' + Object.keys(this.etat().mesures).join(',');
     if(this._nz && this._nz.k === k && Date.now() - this._nz.t < 5000) return this._nz.v;
     let v = 0;
@@ -9398,17 +9400,26 @@ const Ecoles = {
 // Ce qu'on améliore s'améliore partout à la fois. La valeur d'un parc, c'est nombre × taille × prix ; un chantier
 // coûte la valeur d'après moins celle d'avant : le total ne dépend donc jamais de l'ordre.
 const Sites = {
-  MAX: 3,
+  MAX: 10,
   FP: { epuration: 2, recyclage: 2, compostage: 2, enfouissement: 2, incinerateur: 2, eolienne: 1, geothermie: 2, nucleaire: 3, solaire: 3 },
   MOT: { epuration: ['station', 'stations', 'f'], recyclage: ['centre', 'centres', 'm'], compostage: ['centre', 'centres', 'm'], enfouissement: ['centre', 'centres', 'm'], incinerateur: ['incinérateur', 'incinérateurs', 'm'],
          eolienne: ['éolienne', 'éoliennes', 'f'], geothermie: ['centrale', 'centrales', 'f'], nucleaire: ['centrale', 'centrales', 'f'], solaire: ['centrale', 'centrales', 'f'] },
-  TITRE: { epuration: "Nos stations d'épuration", recyclage: 'Notre recyclage', compostage: 'Notre compostage', enfouissement: "Notre centre d'enfouissement", incinerateur: 'Notre incinération',
-           eolienne: 'Nos éoliennes', geothermie: 'Notre géothermie', nucleaire: 'Notre nucléaire', solaire: 'Nos centrales solaires' },
+  TITRE: { epuration: "Notre station d'épuration", recyclage: 'Notre recyclage', compostage: 'Notre compostage', enfouissement: "Notre centre d'enfouissement", incinerateur: 'Notre incinération',
+           eolienne: 'Notre éolienne', geothermie: 'Notre géothermie', nucleaire: 'Notre nucléaire', solaire: 'Notre centrale solaire' },
   est(m){ return !!(m && this.FP[m.id]); },
   r(id){ return Budget.etat().mesures[id]; },
   // où chaque amélioration s'écrit dans la sauvegarde : [valeur en place, chantier en cours]
   cle(m, q){ return q === 'nb' ? ['nb', 'plus'] : m.assain && q === 't' ? ['taille', 'taillePlus'] : ['niveau', 'agrandi']; },
-  quoi(m){ return m.assain ? ['q', 't', 'nb'] : ['t', 'nb']; },
+  quoi(m){ return m.assain ? ['q', 't'] : ['t']; },
+  // (v209) une partie d'avant : plusieurs centres identiques deviennent un seul, qui traite au moins autant
+  reunir(){
+    const g = Budget.etat(); if(g.unSite) return; g.unSite = 1;
+    ['prevention', 'prevention_dechets'].forEach(id => { const r = g.mesures[id]; if(r && r.applique) g.satisf = Math.max(0, (g.satisf || 42) - 1); });
+    Mesures.LISTE.filter(m => this.est(m)).forEach(m => { const r = this.r(m.id); if(!r) return;
+      const n = (r.nb || 1) + (r.plus && !r.plus.du ? 1 : 0), k = this.cle(m, 't')[0]; delete r.nb; delete r.plus;
+      if(n > 1){ const d = Math.ceil(Math.log2(n)), p = r[this.cle(m, 't')[1]]; r[k] = Math.min(this.MAX, (r[k] || 0) + d); if(p) p.n = Math.min(this.MAX, p.n + d); }
+      const B = Mesures.batis(m); if(B.length > 1){ const reste = B[0]; game.buildings = game.buildings.filter(b => b === reste || B.indexOf(b) < 0); Housing.invalidate(); Power.invalidate(); } });
+  },
   base(m, q, r){ const v = r[this.cle(m, q)[0]]; return q === 'nb' ? (v || 1) : (v || 0); },
   attente(m, q, r){ const P = r[this.cle(m, q)[1]]; return P && Mesures.quand() < P.debut ? P : null; },
   effectif(m, q, r){ const P = r[this.cle(m, q)[1]]; return P && Mesures.quand() >= P.debut ? P.n : this.base(m, q, r); },
@@ -9430,7 +9441,7 @@ const Sites = {
   },
   lancer(id, q){
     const m = Mesures.de(id), r = this.r(id);
-    if(!m || !r || !Mesures.prise(id) || this.attente(m, q, r) || this.max(m, q, this.etat(m, 'vise'))) return;
+    if(!m || !r || r.fin || this.quoi(m).indexOf(q) < 0 || !Mesures.prise(id) || this.attente(m, q, r) || this.max(m, q, this.etat(m, 'vise'))) return;
     const cout = this.prix(m, q), du = cout + Mesures.du();
     if(!Budget.peutFinancer(du)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast(Budget.pourquoiPas(du)); return; }
     if(q === 'nb' && !Services.chercherCalme(this.FP[id], id)){ if(typeof Son !== 'undefined') Son.joue('refus'); UI.toast("Plus de place libre dans la commune pour en construire un autre."); return; }
@@ -9495,12 +9506,13 @@ const Sites = {
     const bloc = (t, corps, d, b) => `<div style="background:rgba(120,90,40,.08);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px"><div style="font-weight:900">${t}</div>${corps}${b}</div>`;
     const B = [];
     if(m.assain) B.push(bloc(`✨ Qualité : ${p((S.q + 1) * X.pas)}`, seg(S.q + 1, X.niveaux, this.attente(m, 'q', r)), "La part de pollution enlevée dans l'eau qui passe.", bas('q', n => `Passer à ${p((n + 1) * X.pas)}`, 'Qualité maximale')));
-    B.push(bloc(`📏 Taille : ${this.unite(m, S)} par jour${plusieurs ? ' chacun' + (mot[2] === 'f' ? 'e' : '') : ''}`, seg(S.t + 1, this.MAX + 1, this.attente(m, 't', r)), plusieurs ? `Les ${S.nb} s'agrandissent en même temps.` : "Chaque agrandissement double ce qu'on peut traiter.".replace("traiter", m.capKWh ? 'produire' : 'traiter'), bas('t', n => `Passer à ${this.unite(m, { t: n })}`, 'Taille maximale')));
-    B.push(bloc(`🏗️ Nombre : ${S.nb} ${S.nb > 1 ? mot[1] : mot[0]}`, '', `En construire ${un} de plus, identique à ${plusieurs ? 'celles'.replace('celles', mot[2] === 'f' ? 'celles' : 'ceux') + " qu'on a" : mot[2] === 'f' ? "celle qu'on a" : "celui qu'on a"}, ailleurs dans la commune.`, bas('nb', n => `Construire ${mot[2] === 'f' ? 'la' : 'le'} ${n}<sup>e</sup>`, '')));
-    let tete = `<div class="e">${effet || ''}</div>`;
+    B.push(bloc(`📏 Taille : ${this.unite(m, S)} par jour${plusieurs ? ' chacun' + (mot[2] === 'f' ? 'e' : '') : ''}`, '', plusieurs ? `Les ${S.nb} s'agrandissent en même temps.` : "Chaque agrandissement double ce qu'on peut traiter.".replace("traiter", m.capKWh ? 'produire' : 'traiter'), bas('t', n => `Passer à ${this.unite(m, { t: n })}`, 'Taille maximale')));
+    let tete = '';
+    // ce qui passe dans le centre, sur ce qu'il peut traiter
+    if(m.cap){ const t = x => (Math.round(x * 100) / 100).toLocaleString('fr-FR'), u = Budget.flux().F[m.canal] * (game.population || 0) / 1000, c = Mesures.capOf(m); tete = `<div class="puces"><span class="${u >= c * 0.995 ? 'm' : 'b'}">${t(u)} t sur ${t(c)} par jour</span></div>`; }
     if(m.assain){ const cap = Mesures.m3Station(), plein = Math.min(1, cap / Math.max(1, W.conso)), nb = x => Math.round(x).toLocaleString('fr-FR'), N = Budget.nuisance(m);
       tete = `<div class="puces"><span class="${W.traite >= 0.8 ? 'b' : 'm'}">${p(W.traite)} des eaux usées traitées</span><span class="${plein < 1 ? 'm' : 'b'}">${nb(Math.min(cap, W.conso))} m³ sur ${nb(W.conso)} par jour</span></div>`; }
-    return `<div class="carte" style="grid-column:1/-1"><div class="t">${m.ico} ${this.TITRE[m.id]}</div>${tete}<div style="display:grid;grid-template-columns:repeat(${B.length},minmax(0,1fr));gap:8px">${B.join('')}</div></div>`;
+    return `<div class="carte"${m.assain ? ' style="grid-column:1/-1"' : ''}><div class="t">${m.ico} ${this.TITRE[m.id]}</div>${tete}<div style="display:grid;grid-template-columns:repeat(${B.length},minmax(0,1fr));gap:8px">${B.join('')}</div>${Mesures.casser(m)}</div>`;
   }
 };
 
@@ -10839,7 +10851,7 @@ const Mesures = {
       txt: "Ce que paient les habitants pour chaque mètre cube. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau prix s'applique le lendemain." },
     { id: 'prevention', dom: 'eau', ico: '📣', nom: 'Faire de la prévention',
       txt: "Des kits d'économie d'eau (mousseurs, douchettes) distribués aux foyers, des affiches, une animation à l'école. Chacun consomme un peu moins… et paie donc un peu moins d'eau.",
-      conso: -0.05, coutEau: 20, satisf: 1 },
+      conso: -0.05, coutEau: 20 },
     { id: 'reseau', dom: 'eau', bat: true, tranches: true, ico: '🚧', nom: "Rénover le réseau d'eau",
       txt: "On remplace les conduites de 50 ans en dix tranches, rue par rue, en partant du centre. À chaque tranche, moins de fuites : on achète moins d'eau pour rien, et le réseau coûte moins à entretenir.",
       cout: 30000 },
@@ -10923,7 +10935,7 @@ const Mesures = {
       cout: 35000, coutJour: 10, poste: 'nature', satisf: 2, pollution: -2 },
     { id: 'prevention_dechets', dom: 'dechets', ico: '📣', nom: 'Faire de la prévention', etape: 0,
       txt: "Des affiches, des stop-pub, des ateliers de réparation, une animation à l'école : chacun jette un peu moins. Il faut un animateur pour la faire vivre.",
-      reduit: { tout: 0.05 }, effet: { admin: 0.02 }, satisf: 1 },
+      reduit: { tout: 0.05 }, effet: { admin: 0.02 } },
     { id: 'tri', dom: 'dechets', ico: '♻️', nom: "Envoyer nos recyclables au centre de tri de la région", etape: 1, quoi: 'de recyclables',
       txt: "Des bacs jaunes et des colonnes à verre dans les rues. Papiers, cartons, emballages, verre et métaux partent au centre de tri de la région : plus de taxe d'enfouissement, mais le tri se paie à la tonne.",
       capte: { rec: 0.7 }, canal: 'tri', effet: { collecte: 0.03 }, satisf: 3 },
@@ -10988,6 +11000,30 @@ const Mesures = {
     Quartier.liste().forEach(q => { if(!q.fini && q.fin > M) q.fin = M; });
     game.buildings.forEach(b => { if(b.constructionEnd > M) b.constructionEnd = M; });
   },
+  // (v209) détruire ce qu'on a construit : on confirme, c'est parti le lendemain (et d'ici là on peut le garder)
+  aDetruire: null,
+  batis(m){ const T = Budget.NUIS_TYPE[m.id] || m.type || (m.id === 'etang' ? 'etang_commune' : m.id); return game.buildings.filter(b => b.type === T && (b.service === m.id || !b.service)); },
+  destructible(m){ return !!(m.bat && !m.fixe && !m.tranches && !m.quartier && m.id !== 'arbres_ville' && this.prise(m.id) && !this.LISTE.some(x => x.ecole && x.requiert === m.id && this.votee(x.id))); },
+  casser(m){
+    if(!this.destructible(m)) return '';
+    if(Budget.etat().mesures[m.id].fin) return `<div class="attente tap stop" data-annuler="${m.id}">Détruit demain<small>toucher pour garder</small></div>`;
+    return this.aDetruire === m.id ? `<div style="font-weight:900;margin-top:4px">Voulez-vous détruire ?</div><div style="display:flex;gap:8px"><div class="casse" data-casser="${m.id}|oui">OUI</div><div class="casse non" data-casser="${m.id}|non">NON</div></div>`
+      : `<div class="casse" data-casser="${m.id}|">Détruire</div>`;
+  },
+  detruire(id){
+    const m = this.de(id), r = Budget.etat().mesures[id]; if(!m || !r || !this.destructible(m)) return;
+    r.fin = Jour.minuitApres(Date.now()); ['agrandi', 'taillePlus'].forEach(k => { if(r[k] && r[k].du) delete r[k]; });
+    if(typeof Son !== 'undefined') Son.joue('clic'); SaveSystem.saveCurrent(); UI.refreshHud(); this.rendre();
+  },
+  raser(m){
+    const B = this.batis(m); game.buildings = game.buildings.filter(b => B.indexOf(b) < 0 && !(m.cameras && b.norme === 'cameras'));
+    if(m.cameras) game.buildings.forEach(b => { delete b.camera; });
+    if(game.services) delete game.services[m.id];
+    if(m.id === 'centre_recherche') Labo.etat().cours = null;
+    Housing.invalidate(); Power.invalidate(); Budget._nz = null;
+    try{ World.build(game.seed, game.buildings, game.cleared, game.planted); Champs.appliquer(); }catch(e){ if(window.__dbg) throw e; }
+    if(typeof Fond !== 'undefined' && Fond.vider) Fond.vider();
+  },
   // (v146) annuler une norme : pas encore en vigueur, elle disparaît ; en vigueur, elle s'arrête demain (retoucher : on la garde)
   annuler(id){
     const m = this.de(id), g = Budget.etat(), r = g.mesures[id];
@@ -10995,6 +11031,7 @@ const Mesures = {
     if(m.bat){
       // (v178) pas encore payée : on l'annule, sans rien payer
       if(r.du){ delete g.mesures[id]; UI.toast(`${m.ico} ${m.nom} : annulé, rien n'est payé.`); }
+      else if(r.fin) delete r.fin;
       else return;
     }
     else if(!this.prise(id)){ delete g.mesures[id]; UI.toast(`${m.ico} ${m.nom} : annulée.`); }
@@ -11091,7 +11128,8 @@ const Mesures = {
       if(r.fin && r.fin <= M + 60000){
         const m = this.de(id); delete g.mesures[id];
         if(m && r.applique) g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) - (m.satisf || 0)));
-        if(m) out.push([m.ico + ' ' + m.nom, 'arrêtée']);
+        if(m && m.bat) this.raser(m);
+        if(m) out.push([m.ico + ' ' + (m.bat ? this.court(m) : m.nom), m.bat ? 'détruit' : 'arrêtée']);
         return;
       }
       if(r.applique || !r.debut || r.debut > M + 60000) return;
@@ -11223,7 +11261,8 @@ const Mesures = {
 #mesures .carte .ok{margin-top:auto;font-weight:900;color:#2F9D5C;font-size:13px}
 #mesures .attente.tap,#mesures .ok.tap{cursor:pointer}#mesures .attente small,#mesures .ok small{display:block;font-size:11px;font-weight:700;opacity:.75}
 #mesures .ok.tap{background:#E3F4EA;border-radius:999px;padding:6px 12px;text-align:center}#mesures .attente.stop{background:#FBE3E1;color:#A2392F}
-#mesures .carte .soon{margin-top:auto;font-weight:800;color:#8796A5;font-size:12.5px}`;
+#mesures .carte .soon{margin-top:auto;font-weight:800;color:#8796A5;font-size:12.5px}
+#mesures .casse{align-self:flex-start;background:#F6DDD8;color:#A2392F;border:2px solid #DDA79E;border-radius:999px;padding:4px 14px;font-weight:900;font-size:13px;cursor:pointer}#mesures .casse.non{background:#EADFC6;color:#5B4630;border-color:#CDBB93}`;
     document.head.appendChild(st);
     e = document.createElement('div'); e.id = 'mesures';
     e.innerHTML = '<div class="mz"><div class="mz-tete"><h2 id="mz-titre">🏛️ Gestion de la ville</h2><div class="mz-x" id="mz-x">×</div></div><div id="mz-corps"></div></div>';
@@ -11232,6 +11271,9 @@ const Mesures = {
     e.querySelector('#mz-x').addEventListener('click', () => this.fermer());
     const c0 = e.querySelector('.mz');
     e.querySelector('#mz-corps').addEventListener('click', ev => {
+      const ca = ev.target.closest('[data-casser]');
+      if(ca){ const [id, v] = ca.dataset.casser.split('|'); this.aDetruire = v ? null : id; if(v === 'oui') this.detruire(id); else { if(typeof Son !== 'undefined') Son.joue('clic'); this.rendre(); } return; }
+      this.aDetruire = null;
       const b = ev.target.closest('[data-prendre]');
       if(b) this.prendre(b.dataset.prendre);
       const si = ev.target.closest('[data-site]');
@@ -11267,7 +11309,7 @@ const Mesures = {
     if(!game) return;
     try{ CellMenu.close(); Sheets.closeMenu(); }catch(err){}
     const e = this.el();
-    this.vue = null;
+    this.vue = null; this.aDetruire = null;
     this.rendre();
     e.classList.add('show');
     if(typeof Son !== 'undefined') Son.joue('clic');
@@ -11375,7 +11417,6 @@ const Mesures = {
     const g = this.gain(m), pris = this.prise(m.id);
     const effet = [], pc = x => Math.round(Math.abs(x) * 100), bon = (t, b) => effet.push(`<span class="${b ? 'b' : 'm'}">${t}</span>`);
     if(m.satisf) bon(`${m.satisf > 0 ? '+' : '−'}${Math.abs(m.satisf)} % de bonheur`, m.satisf > 0);
-    if(m.nuis) bon(`−${m.nuis[0]} % pour les voisins`, false);
     if(!pris){
       if(m.dom === 'dechets'){ const d = Budget.enfouis() - Budget.enfouis(m.id); if(pc(d) > 0) bon(`${d > 0 ? '−' : '+'}${pc(d)} % de déchets enfouis`, d > 0); }
       if(m.dom === 'eau'){ const a = Budget.eau(), b = Budget.eau(m.id); if(m.conso) bon(`−${pc(m.conso)} % d'eau consommée`, true); if(pc(b.traite - a.traite) > 0) bon(`+${pc(b.traite - a.traite)} % d'eaux usées traitées`, true); }
@@ -11391,7 +11432,7 @@ const Mesures = {
     const attente = r && !pris ? (m.bat ? 'En service demain' : 'En vigueur demain') : '';
     const bout = pris && !m.bat ? (r.fin ? `<div class="attente tap stop" data-annuler="${m.id}">S'arrête demain<small>toucher pour la garder</small></div>`
                                          : `<div class="ok tap" data-annuler="${m.id}">✓ En vigueur<small>toucher pour l'arrêter</small></div>`)
-      : pris ? `<div class="ok">✓ En service</div>`
+      : pris ? `<div class="ok">✓ En service</div>${this.casser(m)}`
       : attente && m.bat && r.du ? `<div class="attente tap" data-annuler="${m.id}">En service demain · ${eur(r.du)}<small>toucher pour annuler</small></div>`
       : attente && !m.bat ? `<div class="attente tap" data-annuler="${m.id}">${attente}<small>toucher pour annuler</small></div>`
       : attente ? `<div class="attente">${attente}</div>`
