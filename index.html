@@ -10399,13 +10399,20 @@ const Quartier = {
     const passe = (x, d) => d === 0 || relie.has(k(x, d));
     const ouvre = (x, d, t) => { const c = k(x, d); rues.add(c); relie.add(c); if(t === 'road_ville') avenue.add(c); neuves.set(c, t); };
     // les ponts, une fois la rivière canalisée : tout droit, d'une rue à la rue d'en face
-    if(Labo.canal() && R) for(let X = -78, fait = 0; X <= 78 && !fait; X += 13) for(const s of [1, -1]){
-      if(fait) break; let a = null, d = s; while(Math.abs(d) < S && sol(X, d)){ if(passe(X, d)) a = d; d += s; }
-      if(a == null || auSec(X, d) || Math.abs(d - a) > 9) continue;
-      let z = d, eau = 0; while(!auSec(X, z) && eau++ < 16) z += s; if(eau > 14 || !sol(X, z)) continue;
-      let f = z, g = 0; while(!Ilots.rue(X, f) && g++ < 7) f += s; if(!Ilots.rue(X, f) || !sol(X, f)) continue;
-      const C = []; let bon = true; for(let y = a + s; y !== f + s; y += s){ if(pris.has(k(X, y)) || paves.has(k(X, y))) bon = false; if(!rues.has(k(X, y))) C.push(y); }
-      if(!bon || !C.length) continue; C.forEach(y => ouvre(X, y, 'road_ville')); fait = 1;
+    // (v204) un pont par agrandissement au plus : le plus court, à bonne distance des autres, dès que la ville touche presque l'eau
+    if(Labo.canal() && R){
+      const deja = []; rues.forEach(c => { const [x, d] = c.split(',').map(Number); if(!auSec(x, d) && Labo.pont(u0 + x, hv + d)) deja.push(x); });
+      let best = null;
+      for(let X = -78; X <= 78; X++) for(const s of [1, -1]){
+        if(deja.some(x => Math.abs(x - X) < 14)) continue;
+        let a = null, d = s; while(Math.abs(d) < S && sol(X, d)){ if(passe(X, d)) a = d; d += s; }
+        if(a == null || auSec(X, d) || Math.abs(d - a) > 9) continue;
+        let z = d, eau = 0; while(!auSec(X, z) && eau++ < 20) z += s; if(eau > 18 || !sol(X, z)) continue;
+        let f = z, g = 0; while(!Ilots.rue(X, f) && g++ < 7) f += s; if(!Ilots.rue(X, f) || !sol(X, f)) continue;
+        const C = []; let bon = true; for(let y = a + s; y !== f + s; y += s){ if(pris.has(k(X, y)) || paves.has(k(X, y))) bon = false; if(!rues.has(k(X, y))) C.push(y); }
+        if(bon && C.length && (!best || C.length < best.C.length)) best = { X, C };
+      }
+      if(best) best.C.forEach(y => ouvre(best.X, y, 'road_ville'));
     }
     const pop = game.population || 1000, part = pop < 2000 ? 0.12 : pop < 5000 ? 0.4 : pop < 10000 ? 0.65 : 0.85, maxImm = Math.max(1, Math.round(n * (pop < 2000 ? 0.08 : pop < 5000 ? 0.2 : pop < 10000 ? 0.35 : 0.5))); let nImm = 0;
     const maison = (x, d) => {
@@ -10427,7 +10434,10 @@ const Quartier = {
       // (on tourne autour de l'îlot : s'il n'est pas fini ce soir, les maisons se suivent quand même)
       const a0 = Math.atan2(-b.d, -b.x); A.sort((p, q) => { const f = c => Math.abs(Math.atan2(Math.sin(Math.atan2(c[1] - b.d, c[0] - b.x) - a0), Math.cos(Math.atan2(c[1] - b.d, c[0] - b.x) - a0))); return f(p) - f(q); });
       for(const c of A){ if(maisons.length >= n){ partiel = b; return; } maison(c[0], c[1]); }
-      F.forEach(([x, d]) => maison(x, d));      // (v203) que des maisons, jusqu'au fond des cours
+      // (v203) que des maisons, jusqu'au fond des cours — mais seulement là où l'on arrive à pied depuis une rue, sans passer l'eau
+      const dans = new Set(b.C.map(c => k(c[0], c[1]))), vu = new Set(), Q = b.C.filter(c => bord(c) && auSec(c[0], c[1])); Q.forEach(c => vu.add(k(c[0], c[1])));
+      while(Q.length){ const [x, d] = Q.pop(); V4.forEach(([p, q]) => { const c = k(x + p, d + q); if(dans.has(c) && !vu.has(c) && auSec(x + p, d + q)){ vu.add(c); Q.push([x + p, d + q]); } }); }
+      F.forEach(([x, d]) => { if(vu.has(k(x, d))) maison(x, d); });
     };
     for(const b of I.L){ if(maisons.length >= n) break; ilot(b); }
     // l'îlot entamé : on n'ouvre que le bout de rue des maisons déjà là, le reste viendra avec les suivantes
