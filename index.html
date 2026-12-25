@@ -2964,7 +2964,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v207</div>
+      <div class="menu-foot">Prototype · v208</div>
     </div>
   </div>
 
@@ -3092,14 +3092,14 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         </div>
         <div class="switch on" id="opt-3d"><i></i></div>
       </div>
-      <div class="opt-row">
+      <div class="opt-row" hidden style="display:none">
         <div class="opt-label">
           <div class="opt-name">Construction instantanée</div>
           <div class="opt-desc">Mode développeur : les chantiers se terminent tout de suite</div>
         </div>
         <div class="switch" id="opt-instant"><i></i></div>
       </div>
-      <div class="opt-row">
+      <div class="opt-row" hidden style="display:none">
         <div class="opt-label">
           <div class="opt-name">Tout débloquer</div>
           <div class="opt-desc">Ignore les seuils de population et les quotas : tout le catalogue est accessible</div>
@@ -3132,18 +3132,17 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
       </div>
       <div class="opt-row">
         <div class="opt-label">
-          <div class="opt-name">Créditer la trésorerie</div>
-          <div class="opt-desc">Ajoute 10 M€ à la partie en cours, pour les essais</div>
+          <div class="opt-name">Administrateur</div>
+          <div class="opt-desc">Tout est gratuit, et tout se fait tout de suite : normes, constructions, recherches, ville à agrandir.</div>
         </div>
-        <div class="btn small ghost" id="opt-credit">+ 10 M€</div>
+        <div class="switch" id="opt-admin"><i></i></div>
       </div>
-      <div class="opt-row">
+      <div class="opt-row" id="opt-avance-ligne" style="display:none">
         <div class="opt-label">
-          <div class="opt-name">Passer une journée</div>
-          <div class="opt-desc">Avance le calendrier d'un jour : la nuit passe, les chantiers se terminent, le courrier arrive, puis l'adjoint fait le point.<span id="opt-avance-info"></span></div>
+          <div class="opt-name">La date du jeu</div>
+          <div class="opt-desc"><span id="opt-avance-info"></span></div>
           <div class="btn small ghost" id="opt-avance-raz" style="margin-top:9px; align-self:flex-start; display:none">Revenir à la vraie date</div>
         </div>
-        <div class="btn small ghost" id="opt-avance">+1 jour</div>
       </div>
     </div>
     <div class="note">
@@ -8983,6 +8982,35 @@ function adoptGame(data, slot){
 // Le budget de tous les jours, comme une vraie commune : la taxe foncière d'un
 // côté (seule recette), les dépenses de l'autre. Tout se compte par habitant
 // et par jour ; au départ, les deux s'équilibrent exactement.
+const Admin = {
+  on: (() => { try{ return localStorage.getItem('newera-admin') === '1'; }catch(e){ return false; } })(), passe: 0,
+  // ce qu'on vient de décider s'applique sur-le-champ : la nuit des décisions, sans les comptes ni les habitants qui vont et viennent
+  agir(){
+    if(!this.on || this.passe || !game || !game.mesures) return;
+    this.passe = 1;
+    const M = Jour.minuitApres(Date.now()), t = Date.now(), argent = game.money, L = Labo.etat(), place = Budget.popMax();
+    try{
+      if(L.cours){ L.cours.du = 0; L.cours.fin = M; }
+      Mesures.nuit(M);
+      const Q = Quartier.livrer(M); Services.maj();
+      Object.values(Budget.etat().mesures).forEach(r => { if(r.debut > t) r.debut = t; if(r.chantier > t) r.chantier = t; });
+      game.buildings.forEach(b => { if(b.service && b.constructionEnd){ b.constructionEnd = null; delete b.debutChantier; } });
+      Power.invalidate(); Housing.invalidate();
+      if(Q.length) game.population = Math.min(Budget.popMax(), game.population + Math.max(0, Budget.popMax() - place));      // (les nouvelles maisons sont habitées tout de suite)
+      if(typeof Fond !== 'undefined' && Fond.vider) Fond.vider();
+    } finally { game.money = argent; this.passe = 0; }
+    SaveSystem.saveCurrent(); UI.refreshHud(); if(Mesures.ouvert()) Mesures.rendre();
+  },
+  // après chaque décision
+  brancher(){
+    [[Mesures, 'prendre'], [Mesures, 'annuler'], [Mesures, 'cran'], [Mesures, 'changerTaux'], [Sites, 'lancer'], [Reseau, 'lancer'], [Labo, 'lancer'], [Quartier, 'lancer']].forEach(([o, f]) => {
+      const g = o[f]; o[f] = function(...a){ const r = g.apply(this, a); Admin.agir(); return r; }; });
+    // les boutons ne montrent plus de prix
+    const g = Mesures.rendre; Mesures.rendre = function(...a){ const r = g.apply(this, a);
+      if(Admin.on) document.querySelectorAll('#mesures .go').forEach(b => { b.classList.remove('off'); b.innerHTML = b.innerHTML.replace(/\s*·\s*[\d\s.,]+(€|k€|M€)/, ''); }); return r; };
+  }
+};
+
 const Budget = {
   // (v190) un jour de jeu compte pour un mois de budget : chaque nuit, la commune encaisse et paie un mois entier.
   // Les volumes (eau, déchets, électricité) restent par jour ; tout ce qui est en euros est par mois.
@@ -9030,10 +9058,10 @@ const Budget = {
   // le prix à la tonne de chaque filière (valeurs de jeu) : traitement + taxe.
   // L'enfouissement de départ vaut 9 € par habitant et par mois.
   FILIERES: {
-    tri:    { nom: 'centre de tri',   t: 300, taxe: 0 },
+    tri:    { nom: 'centre de tri',   t: 450, taxe: 0 },
     maison: { nom: 'compost à la maison', t: 0, taxe: 0 },
-    metha:  { nom: 'plateforme de compostage de la région', t: 200, taxe: 0 },
-    incin:  { nom: 'incinération',    t: 400, taxe: 120 },
+    metha:  { nom: 'plateforme de compostage de la région', t: 350, taxe: 0 },
+    incin:  { nom: 'incinération',    t: 730, taxe: 120 },
     compost: { nom: 'notre compostage', t: 30, taxe: 0 },                 // (v139) le compost est vendu aux agriculteurs
     recy:   { nom: 'notre centre de recyclage', t: -40, taxe: 0 },        // la vente des matières dépasse le coût du tri
     incinc: { nom: 'notre incinérateur', t: 120, taxe: 15 },             // (v156) chaleur revendue et déchets des voisins : moins cher que la région
@@ -9113,13 +9141,14 @@ const Budget = {
   // Deux limites : on ne lance rien si la caisse est déjà dans le rouge, et elle
   // ne peut pas descendre plus bas que 12 années de bénéfices (le plafond).
   aEmprunter(cout){ return Math.max(0, cout - Math.max(0, game.money)); },
-  peutFinancer(cout){ return game.money >= 0 && game.money - cout >= -this.plafond(); },
+  peutFinancer(cout){ return Admin.on || game.money >= 0 && game.money - cout >= -this.plafond(); },
   pourquoiPas(cout){
     if(game.money < 0) return `La caisse est déjà dans le rouge (${fmtMoneyShort(game.money)}) : il faut revenir au positif avant de lancer un nouveau projet.`;
     if(this.epargneJour() <= 0) return `Il manque ${fmtMoneyShort(cout - game.money)}, et la commune ne fait aucun bénéfice : la caisse ne peut pas passer dans le rouge.`;
     return `Il manque ${fmtMoneyShort(cout - game.money)} : la caisse ne peut pas descendre sous ${fmtMoneyShort(-this.plafond())} (6 mois de bénéfices).`;
   },
   financer(cout){
+    if(Admin.on) return { rouge: 0 };
     if(!this.peutFinancer(cout)) return null;
     game.money -= cout;
     return { rouge: game.money < 0 ? -game.money : 0 };
@@ -9278,13 +9307,18 @@ const Budget = {
       this._air = { k, t: Date.now(), maisons, autres };
     }
     let usines = 0, nature = 0;
-    this.actives(extra).forEach(m => { const p = m.pollution || 0; if(p > 0) usines += (m.id === 'incinerateur' ? Labo.k('Incinérateur : pollution') : 1) * p * (1 + 0.5 * (m.assain ? Mesures.tailleN() : Mesures.niveau(m.id))) * Sites.nombre(m.id); else nature -= p; });
+    this.actives(extra).forEach(m => { const p = m.pollution || 0;
+      if(m.id === 'incinerateur') usines += Labo.k('Incinérateur : pollution') * this.fumees(extra);
+      else if(p > 0) usines += p * (1 + 0.5 * (m.assain ? Mesures.tailleN() : Mesures.niveau(m.id))) * Sites.nombre(m.id); else nature -= p; });
     const arbres = this.arbres() * A.arbre;
     usines += Math.max(0, Labo.b('fumees'));
     const sale = A.fond + this._air.maisons + this._air.autres + usines, points = Math.max(2, Math.min(100, (sale - arbres - nature) * Math.max(0.2, 1 - Labo.b('pur') / 100)));
     return { fond: A.fond, maisons: this._air.maisons, autres: this._air.autres, usines, arbres, nature, points, pm: this.enPM(points) };
   },
   enPM(points){ return 4 + points * 0.16; },
+  // (v208) les fumées de notre incinérateur : elles suivent les tonnes brûlées (une ville plus grande les étale un peu mieux)
+  FUMEES: 63,
+  fumees(extra){ const hab = Math.max(1000, game.population || 1000); return this.FUMEES * this.flux(extra).F.incinc * hab / 1000 * Math.sqrt(1000 / hab); },
   pollution(extra){ return Math.round(this.air(extra).points); },
   // la part de l'électricité de la ville qui vient de nos centrales renouvelables (le nucléaire n'en est pas une)
   renouvelable(extra){ const E = this.elec(extra); return E.conso > 0 ? (E.part.labo + E.part.solaire + E.part.eolienne + E.part.geothermie) / E.conso : 0; },
@@ -10898,13 +10932,13 @@ const Mesures = {
       capte: { ali: 0.6, org: 0.7 }, canal: 'metha', effet: { collecte: 0.03 }, satisf: 2 },
     { id: 'incineration', dom: 'dechets', ico: '🔥', nom: "Envoyer nos déchets à l'incinérateur de la région", etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
       txt: "Tout ce qui n'est pas trié ni composté part à l'incinérateur de la région au lieu d'être enfoui : recyclables, organiques, résiduels. Seuls les déchets ultimes, qui ne brûlent pas, partent encore à l'enfouissement. L'incinération se paie et se taxe aussi, mais moins que l'enfouissement.",
-      capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incin', satisf: 1 },
+      capte: { res: 0.85, rec: 0.85, ali: 0.85, org: 0.85 }, canal: 'incin', satisf: 1 },
     { id: 'recyclage', nuis: [10, 5], dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un centre de recyclage', etape: 1, quoi: 'de recyclables',
       txt: "Notre propre centre de tri, avec ses bacs jaunes : la commune trie elle-même ses recyclables et revend les matières (papier, carton, verre, métaux). Il remplace le centre de tri de la région.",
-      cout: 50000, cap: 0.3, capte: { rec: 0.75 }, canal: 'recy', remplace: 'tri', effet: { collecte: 0.03, admin: 0.02 } },
+      cout: 50000, cap: 0.3, capte: { rec: 0.9 }, canal: 'recy', remplace: 'tri', effet: { collecte: 0.03, admin: 0.02 } },
     { id: 'compostage', nuis: [15, 6], dom: 'dechets', bat: true, ico: '🌱', nom: 'Construire un centre de compostage', etape: 2, quoi: 'de déchets organiques',
       txt: "Notre plateforme de compostage, et un bac marron pour chaque foyer : les restes de repas et les déchets verts deviennent un compost vendu aux agriculteurs. Elle remplace la plateforme de la région.",
-      cout: 30000, cap: 0.3, capte: { ali: 0.6, org: 0.7 }, canal: 'compost', remplace: 'organiques', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3 },
+      cout: 30000, cap: 0.3, capte: { ali: 0.9, org: 0.9 }, canal: 'compost', remplace: 'organiques', effet: { collecte: 0.03, admin: 0.01 }, pollution: 3 },
     { id: 'incinerateur', nuis: [40, 10], dom: 'dechets', bat: true, ico: '🏭', nom: 'Construire un incinérateur', etape: 3, quoi: 'de déchets (recyclables, organiques, résiduels)',
       txt: "Notre propre usine d'incinération : tout ce qui n'est pas trié ni composté (recyclables, organiques, résiduels), le nôtre et celui des communes voisines qui nous paient, y est brûlé, et la chaleur est revendue. Les déchets ultimes, eux, ne brûlent pas. Très cher à construire, et sa cheminée fume. Il remplace l'incinérateur de la région.",
       cout: 150000, cap: 0.6, capte: { res: 1, rec: 1, ali: 1, org: 1 }, canal: 'incinc', remplace: 'incineration', effet: { admin: 0.03 }, pollution: 40 },
@@ -11041,7 +11075,7 @@ const Mesures = {
   nuit(M){
     const g = Budget.etat(), out = [];
     const tout = Budget.peutFinancer(this.du());
-    const payer = x => { if(tout){ game.money -= x; return true; } return !!Budget.financer(x); };
+    const payer = x => { if(Admin.on) return true; if(tout){ game.money -= x; return true; } return !!Budget.financer(x); };
     out.push(...Reseau.nuit(M, payer));
     out.push(...Labo.nuit(M, payer));
     Object.entries(g.mesures).forEach(([id, r]) => {
@@ -11082,7 +11116,7 @@ const Mesures = {
       g.lampesPosees = 0; Lampes._ap = null;
       if(typeof Fond !== 'undefined' && Fond.vider) Fond.vider();
     }
-    if(game.mesures){
+    if(game.mesures && !Admin.passe){
       const d = Budget.evoluer();
       if(d) out.push(['👥 Habitants', `${d > 0 ? '+' : '−'}${Math.abs(d)} (satisfaction ${Budget.satisfaction()} %)`]);
     }
@@ -11276,7 +11310,7 @@ const Mesures = {
     return L.map(x => `<div class="ind ${x.c}"><small>${x.t}</small><b>${x.v}</b><i>${x.i}</i>${x.j != null ? `<div class="jauge"><u style="width:${Math.max(3, Math.min(100, x.j))}%;background:${col[x.c]}"></u></div>` : ''}</div>`).join('');
   },
   // (v196) l'éolienne et la géothermie s'ouvrent au centre de recherche ; la centrale nucléaire se construit par la recherche
-  aTrouver(m){ return (m.id === 'eolienne' || m.id === 'geothermie') && !this.votee(m.id) && !Labo.fait('nat'); },
+  aTrouver(m){ return !Admin.on && (m.id === 'eolienne' || m.id === 'geothermie') && !this.votee(m.id) && !Labo.fait('nat'); },
   // le nom d'une chose, sans la phrase autour : « Construire un théâtre » → « Théâtre »
   COURT: { arbres_ville: 'Des arbres dans les rues', tri: 'Trier avec la région', organiques: 'Composter avec la région', incineration: 'Incinérateur de la région', patrouille_jour: 'Police le jour', patrouille_nuit: 'Police la nuit',
            lampes_maisons: 'Un lampadaire par maison', prevention: 'Économiser l\'eau', prevention_dechets: 'Moins de déchets', prix_eau: 'Prix de l\'eau', prix_teom: 'Taxe des ordures', prix_elec: 'Prix de l\'électricité', reseau: 'Réseau d\'eau neuf' },
@@ -11869,12 +11903,12 @@ const eur=n=>Math.round(n).toLocaleString('fr-FR')+' €';
 function barre(){const o=S.cours&&V[S.cours];$('et').textContent=o?o.i+' '+o.n:'Aucune recherche en cours';$('es').textContent=o?Labo.quand():Labo.ouvert()?'Touche un médaillon qui brille':'Il faut d\'abord un centre de recherche';$('ej').style.width=o?S.t/o.j*100+'%':'0'}
 function fiche(o){sel=o;const f=$('fiche');if(!o){f.classList.remove('on');return}const e=etat(o);
  $('ou').textContent=o.br.n+(o.ch?' · '+CT[o.ch]:'')+(o.cote?' · facultatif':'');$('ou').style.color=`color-mix(in srgb,${o.c} 45%,#3A2412)`;$('nom').textContent=o.n;$('txt').hidden=true;$('txt').textContent=o.flou?(o.idee?'Une idée de chemin, à valider ensemble.':'Cette place attend ton idée.'):o.t;
- $('eff').replaceChildren(...o.e.map(t=>{const s=document.createElement('span');s.textContent=t;if(/(Bonheur|Air|Impôts) −|Électricité \+/.test(t))s.className='m';return s}));$('prix').textContent='';if(!o.flou)for(const t of['💶 '+eur(Labo.prix(o)),'⏳ 1 semaine']){const s=document.createElement('span');s.textContent=t;$('prix').append(s)}
+ $('eff').replaceChildren(...o.e.map(t=>{const s=document.createElement('span');s.textContent=t;if(/(Bonheur|Air|Impôts) −|Électricité \+/.test(t))s.className='m';return s}));$('prix').textContent='';if(!o.flou)for(const t of Admin.on?['Tout de suite']:['💶 '+eur(Labo.prix(o)),'⏳ 1 semaine']){const s=document.createElement('span');s.textContent=t;$('prix').append(s)}
  const b=$('go');b.hidden=!!o.flou;let av='';const manque=o.flou?[]:o.req.filter(i=>!fait(i));
  if(e==='pret'&&o.ch&&!pris('ch',o))av='Choix définitif : '+(q=>q.map(k=>CH[k]).join(' et ')+(q.length>1?' se fermeront':/^les /.test(CH[q[0]])?' se fermeront':' se fermera')+' pour toujours.')([...new Set(N.filter(q=>q.b===o.b&&q.ch&&q.ch!==o.ch).map(q=>q.ch))]);else if(e==='pret'&&o.sp&&!pris('sp',o))av='Choix définitif : tu perfectionnes '+SP[o.sp]+'. Tes autres installations restent en place, mais ne s\'amélioreront plus.';
  $('av').textContent=av;$('av').hidden=!av;const an=e==='cours'&&Labo.etat().cours.du;b.disabled=!an&&(e!=='pret'||!!S.cours||!Labo.ouvert());b.className=an?'an':'';
  b.textContent=e==='fait'?'✓ Recherche terminée':an?'Annuler (rien n\'est encore payé)':e==='cours'?'En cours…':e==='ferme'?(o.sp&&pris('ch',o)===o.ch?'Fermé : tu perfectionnes '+SP[pris('sp',o)]:'Fermé : tu as choisi un autre chemin'):e==='loin'?'Il faut d\'abord : '+(manque.length?V[manque[0]].n:'une spécialité au niveau 2'):!Labo.ouvert()?'Il faut un centre de recherche':S.cours?'Une seule recherche à la fois':av?'Choisir ce chemin':'Lancer la recherche';f.classList.add('on')}
-$('go').onclick=()=>{if(!sel)return;if(S.cours===sel.id){Labo.annuler();lire();barre();fiche(null);return}if(!pret(sel)||S.cours)return;if(Labo.lancer(sel.id)){lire();barre();fiche(null)}};
+$('go').onclick=()=>{if(!sel)return;if(S.cours===sel.id){Labo.annuler();lire();barre();fiche(null);return}if(!pret(sel)||S.cours)return;if(Labo.lancer(sel.id)){lire();barre();fiche(null);if(Admin.on)montrer()}};
 $('x').onclick=()=>fiche(null);$('ret').onclick=()=>Labo.fermer();
 // ------------------------------------------------ gestes
 const zoom0=()=>Math.max(.42,Math.min(.62,H/1500)),ZM=()=>Math.min(W,H)/5600,vers=(x,y,z)=>{but.x=x;but.y=y;but.z=z;suivi=true};
@@ -32512,6 +32546,7 @@ const AvanceUI = {
     const n = Avance.jours(), i = document.getElementById('opt-avance-info'), r = document.getElementById('opt-avance-raz');
     if(i) i.textContent = n > 0 ? ` Le jeu a ${n} jour${n > 1 ? 's' : ''} d'avance sur la vraie date.` : '';
     if(r) r.style.display = n > 0 ? 'inline-flex' : 'none';
+    { const l = document.getElementById('opt-avance-ligne'); if(l) l.style.display = n > 0 ? '' : 'none'; }
   },
   passer(){
     if(!game || !game.slot){ UI.toast('Aucune partie en cours'); return; }
@@ -32536,7 +32571,6 @@ const AvanceUI = {
     UI.toast('Le jeu est revenu à la vraie date');
   }
 };
-document.getElementById('opt-avance').addEventListener('click', () => AvanceUI.passer());
 document.getElementById('opt-avance-raz').addEventListener('click', () => AvanceUI.raz());
 document.getElementById('btn-options').addEventListener('click', () => AvanceUI.maj());
 document.querySelectorAll('[data-action="options"]').forEach(el => el.addEventListener('click', () => AvanceUI.maj()));
@@ -32544,13 +32578,11 @@ AvanceUI.maj();
 
 document.getElementById('achat-fin').addEventListener('click', () => Terrain.fermerAchat());
 
-document.getElementById('opt-credit').addEventListener('click', () => {
-  if(!game){ UI.toast('Aucune partie en cours'); return; }
-  game.money += 10000000;
-  UI.refreshHud();
-  SaveSystem.saveCurrent();
-  UI.toast('10 M€ crédités');
-});
+// (v208) Administrateur : rien à payer, rien à attendre
+{ const sw = document.getElementById('opt-admin'); sw.classList.toggle('on', Admin.on);
+  sw.addEventListener('click', () => { Admin.on = !Admin.on; sw.classList.toggle('on', Admin.on); try{ localStorage.setItem('newera-admin', Admin.on ? '1' : ''); }catch(e){}
+    if(Admin.on && game && game.mesures) Admin.agir(); else if(Mesures.ouvert()) Mesures.rendre(); }); }
+Admin.brancher();
 
 document.getElementById('place-cancel').addEventListener('click', () => {
   // ✕ pendant une pose de panneaux : on relâche la cible avant de tout fermer
