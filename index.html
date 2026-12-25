@@ -2964,7 +2964,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v190</div>
+      <div class="menu-foot">Prototype · v191</div>
     </div>
   </div>
 
@@ -9277,7 +9277,7 @@ const Budget = {
   coef(k, extra){
     if(k === 'eau') return Math.max(0, this.eau(extra).coutHab);
     if(k === 'elec'){ const El = this.elec(extra); return El.cout / Math.max(1, El.hab); }
-    if(k === 'securite' || k === 'loisirs' || k === 'nature' || k === 'ecoles'){ const hab = Math.max(1, game.population || 1000); return this.actives(extra).filter(m => (m.poste || 'securite') === k).reduce((n, m) => n + (m.coutJour || 0), 0) * this.MOIS / hab; }
+    if(k === 'securite' || k === 'loisirs' || k === 'nature' || k === 'ecoles'){ const hab = Math.max(1, game.population || 1000); return this.actives(extra).filter(m => (m.poste || 'securite') === k).reduce((n, m) => n + (m.coutJour || 0) * (m.ecole ? Ecoles.nb(m.id) : 1), 0) * this.MOIS / hab; }
     const P = this.POSTES.find(x => x.k === k);
     const X = this.MOIS; let v = P ? P.v * X : 0;
     if(k === 'traitement' || k === 'taxes') v = this.coutDechets(extra)[k];
@@ -9304,6 +9304,42 @@ const Budget = {
     if(remb > 0) lignes.push({ k: 'dette', nom: 'Remboursement des emprunts', montant: remb });
     const depenses = lignes.reduce((n, l) => n + l.montant, 0);
     return { hab, recettes, recL, lignes, depenses, solde: recettes - depenses };
+  }
+};
+
+// ----------------------------------------------------- Les écoles (v191) --
+// Le maire décide que la ville a un collège, un lycée, une université. Ensuite, quand elle grandit, elle en ouvre
+// d'autres toute seule : un de plus tous les PAR habitants. Les murs sont offerts (le département et la région les
+// paient), la commune paie seulement le fonctionnement de chacun.
+const Ecoles = {
+  PAR: { ecole_village: 2500, college: 5000, lycee: 10000 },
+  TYPE: { ecole_village: 'ecole', college: 'college', lycee: 'lycee' },
+  NOMS: { ecole_village: ['école', 'écoles'], college: ['collège', 'collèges'], lycee: ['lycée', 'lycées'], universite: ['université', 'universités'], centre_recherche: ['centre de recherche', 'centres de recherche'] },
+  nb(id){ const t = this.TYPE[id]; return t ? Math.max(1, game.buildings.filter(b => b.type === t).length) : 1; },
+  // combien il en faut pour cette population
+  faut(id){ return 1 + Math.floor((game.population || 0) / this.PAR[id]); },
+  titre(id){ const n = this.nb(id); return n > 1 ? `Nos ${n} ${this.NOMS[id][1]}` : `Notre ${this.NOMS[id][0]}`; },
+  suite(id){
+    if(!this.PAR[id]) return '';
+    const n = this.nb(id), p = (n * this.PAR[id]).toLocaleString('fr-FR'), g = id === 'ecole_village' ? 'une deuxième' : 'un deuxième';
+    return n < this.faut(id) ? 'la ville va en ouvrir de plus' : `la ville en ouvrira ${n === 1 ? g : `${id === 'ecole_village' ? 'une' : 'un'} ${n + 1}e`} à ${p} habitants`;
+  },
+  // la nuit : un établissement de plus par niveau, quand la ville a assez grandi
+  nuit(M){
+    const out = [];
+    Object.keys(this.PAR).forEach(id => {
+      const m = Mesures.de(id);
+      if(!m || (!m.fixe && !Mesures.prise(id)) || this.nb(id) >= this.faut(id)) return;
+      const t = this.TYPE[id], fp = m.fp || 2, x = { constructionEnd: M + JOUR_MS, debutChantier: M, duree: JOUR_MS, service: id };
+      if(Services.poser(t, fp, 6, 45, x) || Services.poserCalme(t, fp, id, x)) out.push([m.ico + ' ' + (id === 'ecole_village' ? 'Une nouvelle école' : `Un nouveau ${this.NOMS[id][0]}`), 'la ville a grandi · chantier aujourd\'hui, ouverture demain']);
+    });
+    return out;
+  },
+  // les parties de la v190 : le bonheur déjà gagné passe aux nouvelles valeurs
+  convertir(){
+    const g = Budget.etat(); if(g.ecolesV) return; g.ecolesV = 1;
+    let d = 0; Object.entries({ college: 1, lycee: 1, universite: 5, centre_recherche: -3 }).forEach(([id, n]) => { const r = g.mesures[id]; if(r && r.applique) d += n; });
+    if(d) g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + d));
   }
 };
 
@@ -9970,6 +10006,7 @@ const Services = {
   // une fois pour toutes, à chaque chargement : ce qui doit être là y est
   maj(){
     if(!game || !game.mesures) return;
+    Ecoles.convertir();
     const S = game.services = game.services || {};
     let fait = false;
     // (v179) plus de caserne ni de gendarmerie posées d'office : un village n'en a pas
@@ -10390,20 +10427,20 @@ const Mesures = {
     { id: 'quartier', dom: 'ville', quartier: true, ico: '🏘️', nom: 'Agrandir la ville',
       txt: "De nouvelles maisons, et les rues qui vont avec, tout autour de la ville. Elles sont en chantier demain et prêtes après-demain. Pour qu'elles se remplissent, il faut que les gens aient envie de venir (plus de 60 % de satisfaction)." },
     // --- les écoles et la recherche (v190) : l'une après l'autre
-    { id: 'ecole_village', dom: 'savoir', bat: true, fixe: true, ico: '🎒', nom: 'École maternelle et primaire',
-      txt: "Elle est déjà dans le village, au bord de la grande rue. Les enfants y vont de 3 à 11 ans." },
-    { id: 'college', dom: 'savoir', bat: true, ecole: true, type: 'college', fp: 3, ico: '📐', nom: 'Construire un collège',
+    { id: 'ecole_village', dom: 'savoir', bat: true, fixe: true, ico: '🎒', nom: 'Écoles maternelles et primaires',
+      txt: "La première est déjà dans le village, au bord de la grande rue. Les enfants y vont de 3 à 11 ans." },
+    { id: 'college', dom: 'savoir', bat: true, ecole: true, type: 'college', fp: 3, ico: '📐', nom: 'Ouvrir le collège',
       txt: "De la sixième à la troisième. Les enfants n'ont plus à prendre le car avant l'aube, et les familles restent au village.",
-      cout: 250000, coutJour: 80, poste: 'ecoles', satisf: 4 },
-    { id: 'lycee', dom: 'savoir', bat: true, ecole: true, type: 'lycee', fp: 3, requiert: 'college', ico: '🧪', nom: 'Construire un lycée',
+      cout: 250000, coutJour: 80, poste: 'ecoles', satisf: 5 },
+    { id: 'lycee', dom: 'savoir', bat: true, ecole: true, type: 'lycee', fp: 3, requiert: 'college', ico: '🧪', nom: 'Ouvrir le lycée',
       txt: "Général, technologique et professionnel, avec ses ateliers et son internat. La ville devient un pôle pour tout le canton.",
-      cout: 600000, coutJour: 150, poste: 'ecoles', satisf: 4 },
-    { id: 'universite', dom: 'savoir', bat: true, ecole: true, type: 'universite', fp: 4, requiert: 'lycee', ico: '🏛️', nom: 'Construire une université',
+      cout: 600000, coutJour: 150, poste: 'ecoles', satisf: 5 },
+    { id: 'universite', dom: 'savoir', bat: true, ecole: true, type: 'universite', fp: 4, requiert: 'lycee', ico: '🏛️', nom: "Ouvrir l'université",
       txt: "Un campus, des amphis, une bibliothèque. Des étudiants arrivent de toute la région et font vivre les rues.",
-      cout: 1500000, coutJour: 300, poste: 'ecoles', satisf: 5 },
+      cout: 1500000, coutJour: 300, poste: 'ecoles', satisf: 10 },
     { id: 'centre_recherche', dom: 'savoir', bat: true, ecole: true, type: 'labo', fp: 3, requiert: 'universite', ico: '🔬', nom: 'Construire un centre de recherche',
       txt: "Des laboratoires et des chercheurs. C'est ici que la ville découvrira de nouvelles technologies (l'arbre de recherche arrivera dans une prochaine version).",
-      cout: 3000000, coutJour: 450, poste: 'ecoles', satisf: 3 },
+      cout: 3000000, coutJour: 450, poste: 'ecoles', satisf: 0 },
     // --- l'eau (v140) : au départ, un réseau de 50 ans qui fuit (rendement 70 %)
     { id: 'prix_eau', dom: 'eau', prixTaxe: 'eau', ico: '💶', nom: "Le prix de l'eau",
       txt: "Ce que paient les habitants pour chaque mètre cube. Chaque hausse rapporte, mais fait perdre 2 points de bonheur ; chaque baisse en fait gagner 2. Le nouveau prix s'applique le lendemain." },
@@ -10648,6 +10685,7 @@ const Mesures = {
       }
     });
     out.push(...Sites.nuit(M, payer));
+    Ecoles.convertir(); out.push(...Ecoles.nuit(M));
     Object.entries(g.mesures).forEach(([id, r]) => {
       if(r.fin && r.fin <= M + 60000){
         const m = this.de(id); delete g.mesures[id];
@@ -10928,7 +10966,7 @@ const Mesures = {
     }
     if(m.tranches) return Reseau.carte(m);
     if(m.assain && this.prise(m.id)) return Sites.carte(m);
-    if(m.fixe) return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="ok">✓ Ouverte</div></div>`;
+    if(m.fixe) return `<div class="carte"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e">${Ecoles.nb(m.id)} ${Ecoles.NOMS[m.id][Ecoles.nb(m.id) > 1 ? 1 : 0]} · ${Ecoles.suite(m.id)}</div><div class="ok">✓ En service</div></div>`;
     if(m.ecole && m.requiert && !this.prise(m.requiert)) return `<div class="carte" style="opacity:.72"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="e">${eur(m.cout)}</div><div class="soon">🔒 Il faut d'abord ${{ college: 'le collège', lycee: 'le lycée', universite: "l'université" }[m.requiert]}</div></div>`;
     if(m.bientot) return `<div class="carte bientot"><div class="t">${m.ico} ${m.nom}</div><div class="d">${m.txt}</div><div class="soon">Bientôt${m.seuil ? ' · à partir de ' + m.seuil.toLocaleString('fr-FR') + ' habitants' : ''}</div></div>`;
     const g = this.gain(m), pris = this.prise(m.id);
@@ -10954,7 +10992,7 @@ const Mesures = {
       if(m.rend && b.achete < a.achete) effet.push(`−${rond((1 - b.achete / a.achete) * 100)} % d'eau achetée (les fuites)`);
       if(m.rend && b.cout < a.cout - 1) effet.push(`coût de l'eau −${rond((1 - b.cout / a.cout) * 100)} %`);
     }
-    if(m.coutJour) effet.push(m.bat ? `ensuite ${rond(m.coutJour * 30)} € par mois (${m.cameras ? 'entretien, abonnement' : 'fonctionnement, entretien'})` : `coûte ${rond(m.coutJour * 30)} € par mois`);
+    if(m.coutJour) effet.push(m.bat ? `ensuite ${rond(m.coutJour * 30 * (m.ecole ? Ecoles.nb(m.id) : 1))} € par mois (${m.cameras ? 'entretien, abonnement' : 'fonctionnement, entretien'})` : `coûte ${rond(m.coutJour * 30)} € par mois`);
     if(m.assain) effet.push(`au départ : qualité ${Math.round(this.STATION.pas * 100)} %, taille ${this.STATION.m3} m³ par jour ; ensuite on améliore l'une et l'autre, ou on en construit d'autres`, `${Budget.EAU.assainStation.toFixed(2).replace('.', ',')} € le m³ traité`);
     if(m.capKWh){
       const El = Budget.elec(pris ? null : m.id), p = this.capOf(m), kwh = x => Math.round(x).toLocaleString('fr-FR') + ' kWh';
@@ -10992,7 +11030,8 @@ const Mesures = {
       : attente ? `<div class="attente">${attente}</div>`
       : m.bat ? `<div class="go${Budget.peutFinancer(m.cout + this.du()) ? '' : ' off'}" data-prendre="${m.id}">Construire · ${eur(m.cout)}${emp ? ` <small style="font-weight:700;opacity:.85">(caisse à −${fmtMoneyShort(game.money - m.cout < 0 ? m.cout - game.money : 0)})</small>` : ''}</div>`
       : `<div class="go" data-prendre="${m.id}">Appliquer dès demain</div>`;
-    const titre = m.ecole && pris ? { college: 'Notre collège', lycee: 'Notre lycée', universite: 'Notre université', centre_recherche: 'Notre centre de recherche' }[m.id] : m.nom;
+    if(m.ecole && Ecoles.PAR[m.id]) effet.push(pris ? Ecoles.suite(m.id) : `ensuite, la ville en ouvre un autre toute seule tous les ${Ecoles.PAR[m.id].toLocaleString('fr-FR')} habitants`);
+    const titre = m.ecole && pris ? Ecoles.titre(m.id) : m.nom;
     return `<div class="carte"><div class="t">${m.ico} ${titre}</div><div class="d">${m.txt}</div><div class="e">${effet.join(' · ')}</div>${bout}</div>`;
   },
   // (v155) le bilan d'un service : ce qu'on consomme, ce que ça rapporte, ce que ça coûte, et une barre
