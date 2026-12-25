@@ -8955,6 +8955,7 @@ function adoptGame(data, slot){
   if(game.mesures) Budget.convertir();
   if(game.mesures) Mesures.recaler(Jour.minuitApres(Date.now()));
   if(game.mesures && game.planV !== 4) VilleBase.resserrer();
+  if(game.mesures){ let n = 0; game.buildings.forEach(b => { if(b.type === 'potager'){ b.type = b.id % 10 < 6 ? 'house' : 'fr_bourg'; b.r = b.id % 2; b.constructionEnd = null; n++; } }); if(n){ Housing.invalidate(); Power.invalidate(); } }
   if(game.mesures && typeof Services !== 'undefined') Services.maj();
   Champs.init();
   Nouv.init();
@@ -10423,11 +10424,10 @@ const Quartier = {
       T.forEach(c => { delete c.vu; });
       if(b.place && vide.length === b.C.length){ vide.forEach(([x, d]) => { paves.add(k(x, d)); relie.add(k(x, d)); neuves.set(k(x, d), 'road_paved'); }); return; }
       const bord = ([x, d]) => V4.some(([p, q]) => passe(x + p, d + q)), A = vide.filter(bord), F = vide.filter(c => !bord(c));
-      if(!A.length) return;
       // (on tourne autour de l'îlot : s'il n'est pas fini ce soir, les maisons se suivent quand même)
       const a0 = Math.atan2(-b.d, -b.x); A.sort((p, q) => { const f = c => Math.abs(Math.atan2(Math.sin(Math.atan2(c[1] - b.d, c[0] - b.x) - a0), Math.cos(Math.atan2(c[1] - b.d, c[0] - b.x) - a0))); return f(p) - f(q); });
       for(const c of A){ if(maisons.length >= n){ partiel = b; return; } maison(c[0], c[1]); }
-      let j = 0; F.forEach(([x, d]) => { if(!V4.some(([p, q]) => pris.has(k(x + p, d + q)))) return; if(j++ % 3 === 1){ pris.add(k(x, d)); potagers.push([u0 + x, hv + d]); } else if(maisons.length < n * 1.15) maison(x, d); });
+      F.forEach(([x, d]) => maison(x, d));      // (v203) que des maisons, jusqu'au fond des cours
     };
     for(const b of I.L){ if(maisons.length >= n) break; ilot(b); }
     // l'îlot entamé : on n'ouvre que le bout de rue des maisons déjà là, le reste viendra avec les suivantes
@@ -10899,7 +10899,7 @@ const Mesures = {
     if(typeof Services !== 'undefined') Services.maj();
     if(typeof Son !== 'undefined') Son.joue('pose');
     UI.toast(m.bat
-      ? `${m.ico} ${m.nom} : c'est décidé. ${fmtMoneyShort(m.cout)} seront payés à minuit, chantier demain, en service après-demain. Tu peux encore annuler aujourd'hui.`
+      ? `${m.ico} ${m.nom} : c'est décidé. ${fmtMoneyShort(m.cout)} seront payés à minuit, en service demain. Tu peux encore annuler aujourd'hui.`
       : `${m.ico} ${m.nom} : c'est décidé. La mesure s'applique dès demain.`);
     SaveSystem.saveCurrent();
     UI.refreshHud();
