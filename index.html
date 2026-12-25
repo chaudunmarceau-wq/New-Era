@@ -2967,7 +2967,7 @@ body #mesures .jauge, body #mesures .bz-b{ background:#EFE2C6; }
         <div class="btn" id="btn-options"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.4M12 18.7v2.4M21.1 12h-2.4M5.3 12H2.9M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7M18.4 18.4l-1.7-1.7M7.3 7.3L5.6 5.6"/><circle cx="12" cy="12" r="6.4"/></svg>Options</div>
         <div class="btn ghost" id="btn-quit"><svg class="gi bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10.5 8 6.5 12l4 4M6.8 12H15"/></svg>Quitter</div>
       </div>
-      <div class="menu-foot">Prototype · v220</div>
+      <div class="menu-foot">Prototype · v221</div>
     </div>
   </div>
 
@@ -11575,23 +11575,22 @@ function noeud(o){const b=B.find(b=>b.id===o.b),p=pol(b.a+o.a,o.r);Object.assign
 const E=(id,a,r,f,i,n,t,e,p,j,req,x)=>noeud(Object.assign({b:'ene',id,a,r:r>1000?r+140:r,f,i,n,t,e,p,j,req},x));
 E('res',0,330,'pylone','🔌','Réseau électrique modernisé','Des câbles et des transformateurs neufs : on perd moins d\'électricité en route.',['Électricité −5 %'],50,1,[]);
 E('lig',-30,440,'terre','🌷','Lignes enterrées','Plus un seul fil au-dessus des maisons.',['Bonheur +3 %'],80,1,['res'],{cote:1});
-E('int',2,880,'puce','📶','Réseau intelligent','La ville consomme au bon moment, quand l\'électricité est la moins chère.',['Électricité −5 %'],100,2,['iso']);
-E('iso',-2,605,'maison','🪟','Bâtiments isolés','Des murs et des toits qui gardent la chaleur.',['Consommation −10 %','Bonheur +2 %'],80,2,['res']);
+E('iso',0,740,'maison','🪟','Bâtiments isolés','Des murs et des toits qui gardent la chaleur.',['Consommation −10 %','Bonheur +2 %'],80,2,['res']);
 const n={ch:'nuc'},r={ch:'ren'},f={ch:'fos'};
-E('nuc',-20,1030,'atome','⚛️','Centrale nucléaire','Elle se construit au bord de la rivière, qui refroidit le réacteur.',['Électricité −40 %','Bonheur −8 %'],200,3,['int'],n);
+E('nuc',-20,1030,'atome','⚛️','Centrale nucléaire','Elle se construit au bord de la rivière, qui refroidit le réacteur.',['Électricité −40 %','Bonheur −8 %'],200,3,['iso'],n);
 E('sur',-24,1340,'bouclier','🛡️','Sûreté renforcée','Des contrôles permanents et une double enceinte. Les habitants dorment mieux.',['Bonheur +4 %'],300,3,['nuc'],n);
 E('par',-32,1500,'arbre','🌳','Parc autour de la centrale','Un bois et des étangs cachent les bâtiments.',['Bonheur +2 %'],150,2,['sur'],{...n,cote:1});
 E('com',-22,1690,'boucle','♻️','Recyclage du combustible','On réutilise une partie de ce qui a déjà servi.',['Électricité −5 %'],450,4,['sur'],n);
 E('gen',-25,2040,'tour','🏭','Réacteurs nouvelle génération','Plus puissants, plus économes.',['Électricité −10 %','Bonheur +1 %'],700,4,['com'],n);
 E('fus',-22,2420,'etoile','🌟','Fusion nucléaire','L\'énergie des étoiles, sans déchets qui durent.',['Électricité −20 %','Bonheur +4 %'],1000,5,['gen'],{...n,s:84});
-E('tre',0,1030,'maison','🏘️','Incitation au renouvelable','La ville aide ceux qui s\'équipent : des panneaux solaires apparaissent sur quelques maisons.',['Renouvelable +5 %','Électricité −3 %','Bonheur +1 %'],200,3,['int'],r);
+E('tre',0,1030,'maison','🏘️','Incitation au renouvelable','La ville aide ceux qui s\'équipent : des panneaux solaires apparaissent sur quelques maisons.',['Renouvelable +5 %','Électricité −3 %','Bonheur +1 %'],200,3,['iso'],r);
 E('nat',1,1330,'moulin','🌤️','Premières installations','La ville construit un peu de tout : une éolienne, un barrage, une centrale solaire et un forage de géothermie.',['4 constructions offertes','Renouvelable +15 %','Électricité −7 %','Bonheur −3 %'],600,4,['tre'],r);
 E('pay',8.5,1235,'arbre','🏞️','Intégration au paysage','Des installations dessinées pour se fondre dans les champs.',['Bonheur +4 %'],150,2,['nat'],{...r,cote:1});
 [['so','soleil','☀️','Toits solaires partout','Cette fois, presque toutes les maisons ont leurs panneaux.','🔆','Panneaux haut rendement','Deux fois plus d\'énergie sur la même surface.'],['ve','moulin','🌬️','Éoliennes silencieuses','On ne les entend plus depuis les maisons.','🌀','Éoliennes géantes','Moins nombreuses, beaucoup plus puissantes.'],['ea','goutte','💧','Turbines dans la rivière','Le courant travaille jour et nuit.','🌊','Grand barrage','Le barrage grandit et garde l\'eau en haut pour les jours sans vent.'],['ge','volcan','🌋','Forages profonds','La chaleur vient de 4 km sous la ville.','♨️','Chauffage de la ville','L\'eau chaude du sol passe dans les radiateurs.']].forEach((q,k)=>{const a=[-10.5,-3.4,3.8,10.8][k];
  E(q[0]+1,a,1690,q[1],q[2],q[3],q[4],['Renouvelable +10 %','Électricité −3 %'],400,3,['nat'],{...r,sp:q[0]});E(q[0]+2,a*.95,2010,q[1],q[5],q[6],q[7],['Renouvelable +15 %','Électricité −5 %'],600,4,[q[0]+1],{...r,sp:q[0]})});
 E('bat',0,2350,'pile','🔋','Grandes batteries','Le soleil de midi éclaire les rues la nuit.',['Renouvelable +15 %','Électricité −10 %'],700,4,[],{...r,ou:['so2','ve2','ea2','ge2']});
 E('cen',0,2700,'soleil','🌍','Ville 100 % renouvelable','Toute la ville vit de son soleil, de son vent et de son eau.',['Renouvelable +40 %','Électricité −15 %','Bonheur +5 %'],1000,5,['bat'],{...r,s:84});
-E('cmb',21,1030,'flamme','🔥','Centrale à combustion','Rapide à construire et pas chère, mais elle fume.',['Électricité −35 %','Air −15 %','Bonheur −6 %'],150,3,['int'],f);
+E('cmb',21,1030,'flamme','🔥','Centrale à combustion','Rapide à construire et pas chère, mais elle fume.',['Électricité −35 %','Air −15 %','Bonheur −6 %'],150,3,['iso'],f);
 E('tur',24,1360,'roue','⚙️','Turbines à haut rendement','Moins de combustible pour la même électricité.',['Électricité −8 %'],300,3,['cmb'],f);
 E('fil',32,1240,'nuage','💨','Filtres à fumées','Les cheminées gardent presque toute la suie.',['Air +8 %'],150,2,['tur'],{...f,cote:1});
 E('cha',22,1720,'maison','🌡️','Chaleur récupérée','La chaleur perdue chauffe les immeubles.',['Électricité −7 %'],500,4,['tur'],f);
@@ -11638,7 +11637,7 @@ N.forEach(o => { o.j = 7; });          // (Marceau, 25/12) lancée le lundi, tro
 return { F, B, N, V, CH, CT, SP, pol, R };
   })()); },
   etat(){ const g = Budget.etat(); if(!g.labo) g.labo = { fait: [], vus: [], cours: null };
-    if(g.labo.arbre !== 220){ const L = g.labo, V = this.D().V; L.arbre = 220; L.fait = L.fait.filter(i => V[i]); L.vus = L.vus.filter(i => V[i]); if(L.cours && !V[L.cours.id]) L.cours = null;
+    if(g.labo.arbre !== 221){ const L = g.labo, V = this.D().V; L.arbre = 221; L.fait = L.fait.filter(i => V[i]); L.vus = L.vus.filter(i => V[i]); if(L.cours && !V[L.cours.id]) L.cours = null;
       if(game.buildings.some(b => b.type === 'su_flot')){ game.buildings = game.buildings.filter(b => b.type !== 'su_flot'); Housing.invalidate(); } }
     return g.labo; },
   ouvert(){ return Mesures.prise('centre_recherche'); },
