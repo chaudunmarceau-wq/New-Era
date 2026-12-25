@@ -8529,6 +8529,7 @@ const World = {
                || (tag === 'g' ? { grove:true, forest:'classique' } : { grove:true, forest:'classique' });
       World.plantCell(pu, pv, born == null ? def : Object.assign({}, def, { born }));
     });
+    if(buildings && game && buildings === game.buildings) try{ Alignement.planter(); }catch(e){ if(window.__dbg) throw e; }
   },
 
   // La départementale existe avant la ville. Elle longe la plaine en son
@@ -8952,6 +8953,7 @@ function adoptGame(data, slot){
   poserLigneDepart();
   Terrain.init();
   if(game.mesures) Budget.convertir();
+  if(game.mesures && game.planV !== 3) VilleBase.resserrer();
   if(game.mesures && typeof Services !== 'undefined') Services.maj();
   Champs.init();
   Nouv.init();
@@ -9256,7 +9258,7 @@ const Budget = {
     this._ha = { k, v };
     return v;
   },
-  arbres(){ return (game.planted || []).length; },
+  arbres(){ return Services.plantes(); },
   arbresPlantes(){ return this.etat().arbresPlantes || 0; },
   densite(){ return this.arbres() / this.hectares(); },
   entretienArbres(){ return this.arbresPlantes() * this.ARBRES.entretienAn / 12; },
@@ -9989,6 +9991,8 @@ const Services = {
   a(type){ return game.buildings.filter(b => b.type === type).length; },
   // des arbres sur des cases libres de la commune : le long des rues, près de la mairie et de l'école
   planter(n, R){
+    // (v199) dans une ville compacte, on plante au bord des rues
+    if(Alignement.actif()){ game.arbresRue = (game.arbresRue || 0) + n; return true; }
     R = R || 16;
     const c = this.centre(), ess = ['plant_tilleul', 'plant_erable', 'plant_cerisier', 'plant_platane', 'plant_bouleau', 'plant_tilleul', 'plant_pommier'];
     const repere = game.buildings.filter(b => ['mairie', 'ecole'].includes(defOf(b).kind === 'mairie' ? 'mairie' : b.type));
@@ -10016,6 +10020,7 @@ const Services = {
     game.planted = (game.planted || []).concat(pris.map((p, i) => p.u + ',' + p.v + '|' + E[i % E.length] + '|'));
     return pris.length > 0;
   },
+  plantes(){ return (game.planted || []).length + (game.arbresRue || 0); },
   // une fois pour toutes, à chaque chargement : ce qui doit être là y est
   maj(){
     if(!game || !game.mesures) return;
@@ -10040,8 +10045,8 @@ const Services = {
     if(Mesures.prise('arbres') && !S.arbres){ S.arbres = 1; if(this.planter(50)) fait = true; }
     // (v169) les arbres, la zone protégée et sa forêt, l'étang
     if(Mesures.engagee('arbres_ville') && !S.arbres_ville){
-      const n0 = (game.planted || []).length;
-      if(this.planter(150, 30)){ S.arbres_ville = 1; Budget.etat().arbresPlantes = (Budget.etat().arbresPlantes || 0) + (game.planted.length - n0); fait = true; }
+      const n0 = this.plantes();
+      if(this.planter(150, 30)){ S.arbres_ville = 1; Budget.etat().arbresPlantes = (Budget.etat().arbresPlantes || 0) + (this.plantes() - n0); fait = true; }
     }
     if(Mesures.engagee('zone_protegee') && !S.zone_protegee){
       const b = this.poser('zone_protegee', 2, 12, 30, this.chantier('zone_protegee'));
@@ -10207,16 +10212,19 @@ const Calme = {
 // x le long de la départementale, d en s'en éloignant (les mêmes repères que le village).
 const Trame = {
   X: [0, 8, 17, 26, 35, 44, 53, 62, 71, 80, 89, 98, 107, 116, 125],
-  D: [7, 13, 20, 27, 34, 41, 48, 55, 62, 69, 76, 83, 90],
-  AVX: [0, 35, 71, 107], AVD: [20, 41, 62],                       // avenues et boulevards : rues avec trottoirs
-  PLACES: ['17,20', '35,7', '26,34', '53,20', '71,7', '44,41', '8,48'],
+  // (v199) les villes compactes : des îlots plus petits, chacun traversé par une ruelle ; plus aucune case loin d'une rue
+  compacte(){ return !!(game && game.planV === 3); },
+  get D(){ return this.compacte() ? [6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72, 78, 84, 90] : [7, 13, 20, 27, 34, 41, 48, 55, 62, 69, 76, 83, 90]; },
+  AVX: [0, 35, 71, 107], get AVD(){ return this.compacte() ? [18, 36, 54] : [20, 41, 62]; },      // avenues et boulevards : rues avec trottoirs
+  get PLACES(){ return this.compacte() ? ['17,18', '35,6', '26,36', '53,18', '71,6', '44,36', '8,48'] : ['17,20', '35,7', '26,34', '53,20', '71,7', '44,41', '8,48']; },
   // (v194) les villes fondées avant gardent leur trame droite ; les nouvelles ont des rues qui ondulent
-  souple(){ return !!(game && game.planV === 2); },
+  souple(){ return !!(game && game.planV >= 2); },
   h(a, b, c){ const v = Math.sin(a * 12.9898 + b * 78.233 + (c || 0) * 37.719 + ((game && game.seed || 7) % 97) * 1.31) * 43758.5453; return v - Math.floor(v); },
   // où est vraiment le carrefour (X, D) ; au bord de la départementale, chaque côté a le sien
   noeud(X, D, cote){
     if(!this.souple()) return [X, D];
     if(D === 0) return [X === 0 ? 0 : X + Math.round((this.h(X, 1, cote > 0 ? 3 : 5) - 0.5) * 4 + (Math.abs(X) === 8 && cote > 0 ? 1.2 * Math.sign(X) : 0)), 0];
+    if(this.compacte()) return Math.abs(D) === 6 && X === 0 ? [0, D] : [X + Math.round((this.h(X, D, 1) - 0.5) * 3.2), D + Math.round((this.h(X, D, 2) - 0.5) * 2.4)];
     return [X + Math.round((this.h(X, D, 1) - 0.5) * 5.4), D + Math.round((this.h(X, D, 2) - 0.5) * 3.4)];
   },
   // les cases d'un tronçon, d'un carrefour à l'autre
@@ -10229,7 +10237,7 @@ const Trame = {
     const da = t.d0 === 0 ? (t.x0 === 0 ? 4 : 2) : 1, db = t.d1 === 0 ? (t.x1 === 0 ? 4 : 2) : 1;
     const A = [a[0] + dx * da, a[1] + dd * da], Z = [b[0] - dx * db, b[1] - dd * db];
     for(let i = 0; i <= da; i++) C.push([a[0] + dx * i, a[1] + dd * i]);
-    const L = Math.hypot(Z[0] - A[0], Z[1] - A[1]) || 1, bo = (this.h(t.x0 + t.x1, t.d0 + t.d1, 4) - 0.5) * Math.min(4.6, L * 0.75);
+    const L = Math.hypot(Z[0] - A[0], Z[1] - A[1]) || 1, bo = (this.h(t.x0 + t.x1, t.d0 + t.d1, 4) - 0.5) * (this.compacte() ? Math.min(2.2, L * 0.5) : Math.min(4.6, L * 0.75));
     const M = [(A[0] + Z[0]) / 2 - (Z[1] - A[1]) / L * bo, (A[1] + Z[1]) / 2 + (Z[0] - A[0]) / L * bo];
     const vers = (x, d) => { let [px, pd] = C[C.length - 1]; let g = 0;
       while((px !== x || pd !== d) && g++ < 9){ const ex = x - px, ed = d - pd; if(Math.abs(ex) > Math.abs(ed) || (Math.abs(ex) === Math.abs(ed) && dx)) px += Math.sign(ex); else pd += Math.sign(ed); C.push([px, pd]); } };
@@ -10244,14 +10252,68 @@ const Trame = {
   // certains petits tronçons n'existent pas : les îlots se rejoignent, les rues finissent en T, et la ville
   // garde l'irrégularité d'une ville européenne (jamais dans le vieux bourg ni sur les avenues)
   absent(t){
+    if(this.compacte()) return false;
     const mx = Math.abs(t.x0 + t.x1) / 2, md = Math.abs(t.d0 + t.d1) / 2;
     if((mx <= 17 && md <= 13) || this.avenue(t.x0 === t.x1 ? t.x0 : 1, t.d0 === t.d1 ? t.d0 : 1)) return false;
     const h = Math.sin((t.x0 + t.x1) * 12.9898 + (t.d0 + t.d1) * 78.233 + 4.7) * 43758.5453;
     return h - Math.floor(h) < 0.36;
   },
+  // (v199) la ruelle au milieu d'un îlot : elle va d'une rue à l'autre, à mi-chemin des deux rues qui la bordent
+  ruelle(X0, X1, D0, D1){
+    const s = Math.sign(D0 + D1); if(Math.abs(D1) < Math.abs(D0)) [D0, D1] = [D1, D0];
+    const lo = Math.min(D0, D1), hi = Math.max(D0, D1);
+    const G = this.chemin({ x0: X0, d0: lo, x1: X0, d1: hi }), Dr = this.chemin({ x0: X1, d0: lo, x1: X1, d1: hi });
+    const ligne = D => D === 0 ? null : this.chemin({ x0: X0, d0: D, x1: X1, d1: D }), A = ligne(D0), B = ligne(D1);
+    const a = (L, x) => { if(!L) return 0; let b = L[0]; for(const c of L) if(Math.abs(c[0] - x) < Math.abs(b[0] - x)) b = c; return b[1]; };
+    const mil = x => { const p = a(A, x), q = a(B, x); return s * Math.floor((Math.abs(p) + Math.abs(q)) / 2 + 0.01); };
+    const bout = (L, x) => { const m = mil(x); let b = null; for(const c of L) if(!b || Math.abs(c[1] - m) < Math.abs(b[1] - m)) b = c; return b; };
+    const g = bout(G, X0), d = bout(Dr, X1); if(!g || !d || d[0] - g[0] < 4) return null;
+    const C = [[g[0], g[1]]]; let [x, y] = g;
+    while(x < d[0]){ x++; C.push([x, y]); const but = x >= d[0] - 1 ? d[1] : mil(x); while(y !== but && x > g[0] + 1){ y += Math.sign(but - y); C.push([x, y]); } }
+    const vu = new Set(), R = C.filter(c => { const k = c.join(); if(vu.has(k)) return false; vu.add(k); return true; });
+    return R;
+  },
   // la ville s'allonge plus vite le long de la départementale qu'elle ne s'élargit
   rang(x, d){ return Math.hypot(x / 1.5, d); }
 };
+// (v199) Les arbres d'alignement : au bord des trottoirs, entre deux façades, une essence par rue. Le village en a quelques-uns ;
+// planter des arbres garnit les rues. Rien n'est écrit dans la sauvegarde que leur nombre : la place de chacun se calcule.
+const Alignement = {
+  ESS: ['tilleul', 'platane', 'erable', 'tilleul', 'merisier', 'charme'],
+  BASE: 0.6,
+  actif(){ return !!(game && game.mesures && game.planV === 3); },
+  h(a, b, c){ const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x); },
+  // toutes les places possibles, dans l'ordre où on les remplit (toujours le même)
+  places(){
+    const R = new Map(), B = new Set(), bouche = new Set(), k = (u, v) => u + ',' + v;
+    game.buildings.forEach(b => { const d = defOf(b); if(b.constructionEnd) return;
+      if(d.kind === 'road'){ if(b.type !== 'road_paved') R.set(k(Math.round(b.u), Math.round(b.v)), 0); return; }
+      if(d.kind === 'grid' || d.kind === 'lampe' || d.kind === 'sign'){ return; }
+      cellsFp(b.u, b.v, fpB(b)).forEach(c => { B.add(k(c.u, c.v)); if(d.kind !== 'house' && d.kind !== 'block') bouche.add(k(c.u, c.v)); }); });
+    const hv = Math.round(world.highway.pts[0].v), us = []; R.forEach((_, c) => us.push(+c.split(',')[0]));
+    if(us.length) for(let u = Math.min(...us) - 2; u <= Math.max(...us) + 2; u++) R.set(k(u, hv), 1);
+    const L = [];
+    R.forEach((hw, c) => { const [u, v] = c.split(',').map(Number);
+      [[1, 0], [0, 1]].forEach(([p, q]) => {
+        // deux cases de rue qui se suivent, bien droites, et de chaque côté deux parcelles bâties : l'arbre va entre les deux façades
+        if((q ? v : u) & 1 || !R.has(k(u + p, v + q)) || !R.has(k(u - p, v - q)) || !R.has(k(u + 2 * p, v + 2 * q))) return;
+        [1, -1].forEach(s => { const a = [u + q * s, v + p * s], b = [a[0] + p, a[1] + q];
+          if(R.has(k(...a)) || R.has(k(...b)) || !B.has(k(...a)) && !B.has(k(...b)) || bouche.has(k(...a)) || bouche.has(k(...b))) return;
+          const rue = q ? u * 13 : v * 17, ess = this.ESS[Math.floor(this.h(rue, Math.round((q ? v : u) / 9), 1) * this.ESS.length)];
+          L.push({ u: u + p / 2 + q * s * 0.47, v: v + q / 2 + p * s * 0.47, sp: ess, o: this.h(u, v, 5 + s + p * 3) + (hw ? -0.25 : 0) }); });
+      }); });
+    return L.sort((a, b) => a.o - b.o);
+  },
+  extra(){ return Math.max(0, game.arbresRue || 0); },
+  planter(){
+    if(!this.actif() || !world) return;
+    const P = this.places(), n = Math.min(P.length, Math.round(P.length * this.BASE) + this.extra());
+    for(let i = 0; i < n; i++){ const p = P[i], g = this.h(p.u, p.v, 9);
+      world.decor.push({ t: 'tree', u: p.u, v: p.v, sp: SPECIES_OK(p.sp), size: 0.6 + g * 0.1, bucket: 0, tone: Math.floor(g * 3), planted: true, edge: true, rue: true, born: null }); }
+    world.decor.sort((a, b) => (a.u + a.v) - (b.u + b.v));
+  }
+};
+const SPECIES_OK = sp => typeof SPECIES !== 'undefined' && SPECIES[sp] ? sp : 'charme';
 const Quartier = {
   NOMS: ['les Tilleuls', 'le Moulin', 'les Prés', 'la Croix', 'les Vergers', 'le Ried', 'les Saules', 'la Fontaine', 'les Lilas', 'le Château', 'les Peupliers', 'la Gare'],
   JOURS: 2,
@@ -10272,7 +10334,7 @@ const Quartier = {
   // (v184) le plan d'un agrandissement de n logements, sans rien poser : on bâtit d'abord les parcelles
   // libres au bord des rues, puis on ouvre la rue suivante de la trame, de proche en proche autour du centre
   plan(mode, n){
-    const M = this.MODES[mode], S = CONFIG.mapSize;
+    const M = this.MODES[mode] || this.MODES.commune, S = CONFIG.mapSize;
     const hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || S / 2);
     const k = (x, d) => x + ',' + d, V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     const pris = new Set(), rues = new Set(), paves = new Set(), ordreR = [];
@@ -10291,8 +10353,8 @@ const Quartier = {
     const pontable = t => !!t.pont;
     const surEau = (x, d) => { const u = u0 + x, v = hv + d; return u > 3 && v > 3 && u < S - 3 && v < S - 3 && !pris.has(k(x, d)) && !paves.has(k(x, d)) && !auSec(x, d); };
     const rue = (x, d) => rues.has(k(x, d)) || onHighway(u0 + x, hv + d);
-    const rng = makeRng(((game.seed || 1) * 7919 + this.liste().length * 104729) >>> 0);
-    const maisons = [], arbres = [];
+    const rng = makeRng(((game.seed || 1) * 7919 + this.liste().length * 104729 + (mode === 'village' ? game.buildings.length * 31 : 0)) >>> 0);
+    const maisons = [], arbres = [], potagers = [];
     const capa = t => (CONFIG.buildings[t] || {}).capacity || 0;
     // les tronçons de la trame, d'un carrefour au suivant
     const signe = L => [...L.filter(z => z).map(z => -z).reverse(), ...L];
@@ -10306,6 +10368,14 @@ const Quartier = {
       t.C = Trame.chemin(t); t.n = t.C.length - 1; t.a = t.C[0]; t.z = t.C[t.n];
     });
     for(let i = troncons.length - 1; i >= 0; i--) if(Trame.absent(troncons[i])) troncons.splice(i, 1);
+    const serre = Trame.compacte();
+    if(serre) for(let i = 0; i + 1 < XS.length; i++) for(let j = 0; j + 1 < DS.length; j++){
+      let C = Trame.ruelle(XS[i], XS[i + 1], DS[j], DS[j + 1]); if(!C) continue;
+      // (l'îlot de la mairie : la ruelle s'arrête avant elle)
+      if(XS[i] === 0 && DS[j] === 0) C = C.filter(c => c[0] >= 7);
+      const [x0, d0] = C[0], [x1, d1] = C[C.length - 1];
+      troncons.push({ x0, d0, x1, d1, dx: 1, dd: 0, av: false, ruelle: true, rang: Trame.rang((x0 + x1) / 2, (d0 + d1) / 2) - 0.6, C, n: C.length - 1, a: C[0], z: C[C.length - 1] });
+    }
     // (v196) les ponts : dans l'axe d'une rue, du dernier carrefour au sec au premier de l'autre rive, tout droit au-dessus de l'eau
     if(Labo.canal() && R) XS.forEach(X => {
       if(Trame.X.indexOf(Math.abs(X)) % 2) return;                 // (un pont toutes les deux rues)
@@ -10335,6 +10405,7 @@ const Quartier = {
       if(t.fait) return false;
       if(!rue(t.a[0], t.a[1]) && !rue(t.z[0], t.z[1])) return false;
       let colle = 0;
+      if(t.ruelle && !(rue(t.z[0], t.z[1]) || rue(t.a[0], t.a[1]) && t.n > 3)) return false;
       let neuf = 0;
       for(let i = 0; i <= t.n; i++){
         const [x, d] = t.C[i];
@@ -10342,7 +10413,7 @@ const Quartier = {
         if(!libre(x, d) && !(pontable(t) && surEau(x, d))) return false;
         neuf++;
         // (jamais deux rues collées côte à côte)
-        if(i > 1 && i < t.n - 1 && (Trame.souple() ? V4.some(([p, q]) => rue(x + p, d + q)) && ++colle > 1 : rue(x + t.dd, d + t.dx) || rue(x - t.dd, d - t.dx))) return false;
+        if(i > 1 && i < t.n - 1 && (Trame.souple() ? V4.some(([p, q]) => rue(x + p, d + q)) && ++colle > (serre && t.ruelle ? 2 : 1) : rue(x + t.dd, d + t.dx) || rue(x - t.dd, d - t.dx))) return false;
       }
       if(!neuf){ t.fait = true; return false; }
       return true;
@@ -10373,7 +10444,7 @@ const Quartier = {
         if(vu.has(kk)) return; vu.add(kk);
         if(!libre(p, q) || plante.has(kk)) return;
         if(reserve.has(kk)) return;                                  // (une rue de la trame passera là)
-        if(Math.abs(p) < 17 && Math.abs(q) < 7) return;              // (pas dans les jardins du vieux bourg)
+        if(!serre && Math.abs(p) < 17 && Math.abs(q) < 7) return;              // (pas dans les jardins du vieux bourg)
         L.push({ x: p, d: q, rang: Trame.rang(p, q) - (Math.abs(q) === 1 ? 2 : 0) });
       });
       rues.forEach(kk => { const [x, d] = kk.split(',').map(Number); voir(x, d); });
@@ -10395,13 +10466,14 @@ const Quartier = {
         if(T && c.rang > T.rang + 1) break;
         pris.add(k(c.x, c.d));
         const u = u0 + c.x, v = hv + c.d;
-        if(M.jardin && rng() < M.jardin){ arbres.push([u, v]); continue; }
-        if(!M.jardin && Trame.souple() && rng() < 0.08) continue;       // (même serré, un passage de temps en temps)
+        if(!serre && M.jardin && rng() < M.jardin){ arbres.push([u, v]); continue; }
+        if(!serre && !M.jardin && Trame.souple() && rng() < 0.08) continue;       // (même serré, un passage de temps en temps)
         const bord = V4.filter(([p, q]) => rue(c.x + p, c.d + q) || paves.has(k(c.x + p, c.d + q)));
         const noble = Math.abs(c.d) === 1 || bord.some(([p, q]) => paves.has(k(c.x + p, c.d + q)) || avenue(c.x + p, c.d + q, q ? 1 : c.x + p, p ? 1 : c.d + q));
         let t;
         if(noble && nImm < maxImm && rng() < part){ t = pop > 3500 && rng() < 0.45 ? 'immeuble_3' : 'immeuble_2'; nImm++; }
         else { const r = rng(); t = mode === 'promoteur' ? (r < 0.6 ? 'house' : 'fr_bourg') : r < 0.5 ? 'house' : r < 0.8 ? 'fr_bourg' : 'fr_etage'; }
+        if(mode === 'village' && !/^immeuble/.test(t)) t = Math.abs(c.d) === 1 ? (rng() < 0.72 ? 'fr_etage' : 'house') : t;
         t = Labo.maison(t, rng);
         // la façade regarde la place, sinon l'avenue, sinon la rue
         let r = 0, best = -1;
@@ -10413,9 +10485,20 @@ const Quartier = {
         maisons.push({ t, u, v, r });
       }
     }
+    // (v199) aucun trou : les cases enfermées entre des maisons deviennent une maison de fond de cour ou un potager
+    if(serre){
+      const pose2 = (c, r) => { pris.add(k(c[0], c[1])); maisons.push({ t: rng() < 0.7 ? 'house' : 'fr_bourg', u: u0 + c[0], v: hv + c[1], r }); };
+      const plein = (x, d) => pris.has(k(x, d)) || rues.has(k(x, d)) || paves.has(k(x, d)) || onHighway(u0 + x, hv + d);
+      const attend = new Set(); troncons.forEach(t => { if(!t.fait && ouvrable(t)) t.C.forEach(c => attend.add(k(c[0], c[1]))); });
+      const X = [...pris].map(z => z.split(',').map(Number)), x0 = Math.min(...X.map(z => z[0])), x1 = Math.max(...X.map(z => z[0])), d0 = Math.min(...X.map(z => z[1])), d1 = Math.max(...X.map(z => z[1]));
+      const vers = (x, d, p, q) => { for(let i = 1; i <= 4; i++) if(plein(x + p * i, d + q * i)) return true; return false; };
+      const trous = []; for(let x = x0; x <= x1; x++) for(let d = d0; d <= d1; d++) if(libre(x, d) && !attend.has(k(x, d)) && V4.every(([p, q]) => vers(x, d, p, q))) trous.push([x, d]);
+      trous.forEach(c => { let r = -1; FACING.forEach(([p, q], i) => { if(r < 0 && (rue(c[0] + p, c[1] + q) || paves.has(k(c[0] + p, c[1] + q)))) r = i; });
+        if(r >= 0) pose2(c, r); else { pris.add(k(c[0], c[1])); potagers.push([u0 + c[0], hv + c[1]]); } });
+    }
     const hab = maisons.reduce((s2, m) => s2 + capa(m.t), 0);
     const cu = maisons.reduce((s2, m) => s2 + m.u, 0) / Math.max(1, maisons.length), cv = maisons.reduce((s2, m) => s2 + m.v, 0) / Math.max(1, maisons.length);
-    return { mode, routes: ordreR, maisons, arbres, hab, centre: [cu, cv] };
+    return { mode, routes: ordreR, maisons, arbres, potagers, hab, centre: [cu, cv] };
   },
   lancer(mode, n){
     const M = this.MODES[mode];
@@ -10438,8 +10521,9 @@ const Quartier = {
     const dc = Jour.minuitApres(Date.now());
     P.routes.forEach(([u, v, t]) => { game.buildings.push({ id: game.nextId++, type: t || 'road', u, v, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(u + ',' + v); });
     P.maisons.forEach(m => { game.buildings.push({ id: game.nextId++, type: m.t, u: m.u, v: m.v, r: m.r, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(m.u + ',' + m.v); });
+    P.potagers.forEach(([u, v]) => { game.buildings.push({ id: game.nextId++, type: 'potager', u, v, constructionEnd: fin, debutChantier: dc, duree: JOUR_MS, quartier: nom }); cases.push(u + ',' + v); });
     const coupe = new Set(game.cleared || []);
-    cases.forEach(c => coupe.add(c));
+    cases.forEach(c => { coupe.add(c); if(Trame.compacte()){ const [u, v] = c.split(',').map(Number); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++) coupe.add((u + a) + ',' + (v + b)); } });
     P.arbres.forEach(([u, v]) => { game.planted.push(u + ',' + v + '|' + ['plant_tilleul', 'plant_erable', 'plant_cerisier', 'plant_pommier'][(u + v) & 3] + '|'); cases.push(u + ',' + v); });
     game.cleared = [...coupe];
     if(Array.isArray(game.terrains)){
@@ -10469,6 +10553,7 @@ const Quartier = {
       if(q.fini || q.fin > M + 60000) return;
       q.fini = true;
       game.buildings.forEach(b => { if(b.quartier === q.nom && b.constructionEnd){ b.constructionEnd = null; try{ PopFin.set(b, performance.now()); }catch(e){} } });
+      if(Trame.compacte()) try{ World.build(game.seed, game.buildings, game.cleared, game.planted); Champs.appliquer(); }catch(e){}      // (les arbres de la nouvelle rue)
       const Md = this.MODES[q.mode];
       q.recette = q.maisons * (q.v2 ? 0 : q.mode === 'promoteur' ? 1500 : 9200);      // (les projets lancés avant la v196 gardent leur recette)
       out.push(q);
@@ -10817,16 +10902,16 @@ const Mesures = {
       if(da){
         const A = Budget.ARBRES, n = Math.round(Math.abs(da) * A.cran * Budget.hectares());
         if(da > 0){
-          const avantN = (game.planted || []).length;
+          const avantN = Services.plantes();
           try{ Services.planter(n, 30); }catch(e){}
-          const fait = (game.planted || []).length - avantN;
+          const fait = Services.plantes() - avantN;
           game.money -= fait * A.prix;
           g.arbresPlantes = (g.arbresPlantes || 0) + fait;
           g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + da));
           out.push(['🌳 Arbres', `${fait} arbres plantés (${(fait * A.prix).toLocaleString('fr-FR')} €)${fait < n ? ' : plus de place dans les rues pour les autres' : ''}`]);
         } else {
           const k2 = Math.min(n, g.arbresPlantes || 0);
-          game.planted = (game.planted || []).slice(0, Math.max(0, (game.planted || []).length - k2));
+          if(Alignement.actif()) game.arbresRue = Math.max(0, (game.arbresRue || 0) - k2); else game.planted = (game.planted || []).slice(0, Math.max(0, (game.planted || []).length - k2));
           g.arbresPlantes = Math.max(0, (g.arbresPlantes || 0) - k2);
           g.satisf = Math.max(0, Math.min(100, (g.satisf || 42) + 2 * da));
           out.push(['🪓 Arbres', `${k2} arbres abattus`]);
@@ -17424,7 +17509,7 @@ const Fond = {
     for(const b of game.buildings) if(b.constructionEnd) chantiers++;
     const z = (typeof Zone !== 'undefined' && Zone.verrouillee && Zone.verrouillee()) ? 'z' + Zone.cote() : '-';
     return [world.__id, roadStamp, game.buildings.length, chantiers,
-            (game.cleared || []).length, (game.planted || []).length,
+            (game.cleared || []).length, (game.planted || []).length + (game.arbresRue || 0),
             world.river ? (world.river.widthMul || 1).toFixed(3) : 0, DEV.lowFx ? 1 : 0, z,
             (typeof Canal !== 'undefined' && Canal.seeping) ? Canal.seeping().length : 0,
             Math.floor(Date.now() / 90000), Saison.cle(), (game.terrains || []).length, (game.champs || []).length].join('|');
@@ -31065,7 +31150,96 @@ Copie.brancher();
 // immeubles au centre, et des maisons en crépi tout autour, avec leurs jardins.
 const VilleBase = {
   CIBLE: 1000,
+  // (v199) le village compact : la départementale pour rue principale, la place pavée, la mairie, l'école et les commerces autour,
+  // puis des maisons serrées, rue après rue, avec la même trame et le même savoir-faire que les agrandissements
   batir(){
+    if(!game || !world) return;
+    game.planV = 3;
+    const S = CONFIG.mapSize, hv = Math.round(world.highway.pts[0].v), u0 = Math.round((world.spawn && world.spawn.u) || S / 2);
+    const rng = makeRng((((game.seed || 7) * 2246822519) ^ 0x7f4a7c15) >>> 0), B = game.buildings, neufs = [];
+    const pris = new Set(), k = (x, d) => x + ',' + d;
+    const met = (type, x, d, n) => { n = n || 1; for(let i = 0; i < n; i++) for(let j = 0; j < n; j++) pris.add(k(x + i, d + j)); const b = { id: game.nextId++, type, u: u0 + x + (n - 1) / 2, v: hv + d + (n - 1) / 2 }; B.push(b); neufs.push(b); return b; };
+    [1, 2, 3, 4, 5].forEach(d => met('road_ville', 0, d)); [1, 2, 3].forEach(x => [1, 2, 3].forEach(d => met('road_paved', x, d)));
+    met('mairie', 4, 1, 2); met('ecole', 1, 4, 2);
+    const fronts = []; for(let x = -7; x <= 7; x++) for(const d of [1, -1]){ if(pris.has(k(x, d)) || x === 0 || inRiver(u0 + x, hv + d)) continue; fronts.push([x, d, Math.abs(x) + rng() * 3 + (d < 0 ? 2 : 0)]); }
+    // (les carrefours des deux premières rues restent libres)
+    const rueX = [1, -1].flatMap(c => [-8, 0, 8].map(X => Trame.noeud(X, 0, c)[0] + ',' + c));
+    fronts.filter(f => rueX.indexOf(f[0] + ',' + f[1]) < 0).sort((a, b) => a[2] - b[2]).slice(0, 5).forEach(([x, d], i) => met(['boulangerie', 'cafe', 'pharmacie', 'boucherie', 'primeur'][i], x, d));
+    Housing.invalidate(); Power.invalidate(); roadStamp++;
+    const capa = () => B.reduce((n, b) => n + ((CONFIG.buildings[b.type] || {}).capacity || 0), 0);
+    let g = 0;
+    while(g++ < 60){
+      Housing._tm = null; const m = this.CIBLE - Housing.target(); if(m <= 0) break;
+      const P = Quartier.plan('village', Math.max(2, Math.min(40, Math.ceil(m / 7)))); if(!P.maisons.length) break;
+      P.routes.forEach(([u, v, t]) => B.push({ id: game.nextId++, type: t || 'road', u, v }));
+      P.maisons.forEach(m2 => { const b = { id: game.nextId++, type: m2.t, u: m2.u, v: m2.v, r: m2.r }; B.push(b); });
+      P.potagers.forEach(([u, v]) => B.push({ id: game.nextId++, type: 'potager', u, v }));
+      Housing.invalidate(); Power.invalidate(); roadStamp++;
+    }
+    this.elaguer();
+    // l'éclairage : quelques lampadaires, seulement le long de la départementale
+    { const R = new Set(B.filter(b => defOf(b).kind === 'road').map(b => k(Math.round(b.u) - u0, Math.round(b.v) - hv))); let der = -99;
+      for(let x = -17; x <= 17; x++){ if(x - der < 3 || [-1, 0, 1].some(a => R.has(k(x + a, 1)) || R.has(k(x + a, -1))) || !onHighway(u0 + x, hv)) continue; der = x; B.push({ id: game.nextId++, type: 'lampadaire', u: u0 + x, v: hv }); } }
+    // plus un arbre sauvage dans le bourg ni à son bord
+    const coupe = new Set(game.cleared || []), cases = [];
+    B.forEach(b => { if(defOf(b).kind === 'grid') return; cellsFp(b.u, b.v, fpB(b)).forEach(c => { cases.push([c.u, c.v]); for(let p = -1; p <= 1; p++) for(let q = -1; q <= 1; q++) coupe.add((c.u + p) + ',' + (c.v + q)); }); });
+    if(Array.isArray(game.terrains)){
+      const own = new Set(game.terrains); cases.forEach(([u, v]) => own.add(Terrain.lotDe(u, v))); game.terrains = [...own]; Terrain._t = null;
+      game.terrains.forEach(id => { const c = Terrain.cadre(id); for(let u = Math.ceil(c.u0); u < c.u1; u++) for(let v = Math.ceil(c.v0); v < c.v1; v++) if(rng() >= 0.12 && !inRiver(u, v)) coupe.add(u + ',' + v); });
+    }
+    neufs.forEach(b => { if(defOf(b).kind === 'road') return; const st = streetSide(b.u, b.v, fpB(b), b.type); if(st) b.r = st.dir; });
+    game.cleared = [...coupe]; Housing._tm = null; Housing.invalidate(); Power.invalidate();
+    World.build(game.seed, B, game.cleared, game.planted);
+    game.population = Housing.target(); game.centre = { u: u0, v: hv + 2 };
+    game.etoilesOn = true; game.etoilesMax = Math.max(1, game.etoilesMax || 0);
+  },
+  // les bouts de rue où il n'y a encore personne s'arrêtent à la dernière maison ; une case de goudron en trop s'en va
+  elaguer(){
+    const B = game.buildings, R = new Map(), occ = new Set(), k = (u, v) => u + ',' + v, V4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], R8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+    B.forEach(b => { const d = defOf(b); if(d.kind === 'road') R.set(k(Math.round(b.u), Math.round(b.v)), b); else if(d.kind !== 'grid' && d.kind !== 'lampe') cellsFp(b.u, b.v, fpB(b)).forEach(c => occ.add(k(c.u, c.v))); });
+    const rt = (u, v) => R.has(k(u, v)) || onHighway(u, v), sert = (u, v) => V4.some(([p, q]) => occ.has(k(u + p, v + q)));
+    for(let t = 0, n = 1; n && t < 60; t++){ n = 0; [...R.keys()].forEach(c => { const [u, v] = c.split(',').map(Number); if(R.get(c).type === 'road_paved' || sert(u, v)) return; if(V4.filter(([p, q]) => rt(u + p, v + q)).length <= 1){ R.delete(c); n++; } }); }
+    for(let t = 0; t < 3; t++) [...R.keys()].forEach(c => { const [u, v] = c.split(',').map(Number); if(R.get(c).type !== 'road') return; const g = (a, b) => rt(a, b) && !(R.has(k(a, b)) && R.get(k(a, b)).type === 'road_paved'), N = R8.map(([p, q]) => g(u + p, v + q));
+      if(![0, 2, 4, 6].some(i => N[i] && N[(i + 1) % 8] && N[(i + 2) % 8]) || V4.some(([p, q]) => occ.has(k(u + p, v + q)) && !V4.some(([a, b]) => (a !== -p || b !== -q) && rt(u + p + a, v + q + b)))) return;
+      let n = 0; for(let i = 0; i < 8; i += 2) if(N[i] && !(N[(i + 1) % 8] && N[(i + 2) % 8])) n++; if(n <= 1) R.delete(c); });
+    game.buildings = B.filter(b => defOf(b).kind !== 'road' || R.has(k(Math.round(b.u), Math.round(b.v))));
+    B.length = 0; game.buildings.forEach(b => B.push(b)); game.buildings = B; roadStamp++;
+  },
+  // une ville fondée avant la v199 : on la rebâtit serrée, sans toucher à l'argent, aux habitants, aux décisions ni aux installations
+  resserrer(){
+    if(!game || !game.mesures || game.planV === 3) return;
+    const copie = JSON.stringify([game.buildings, game.cleared, game.planted, game.terrains, game.champs, game.centre, game.planV, game.population, game.services]);
+    try{
+      const pop = game.population, village = b => { const d = defOf(b); return ['road', 'house', 'block', 'shop', 'mairie', 'lampe'].indexOf(d.kind) >= 0 || b.type === 'ecole' || b.type === 'potager' || b.type === 'poteau' && false; };
+      const lampes = game.buildings.filter(b => defOf(b).kind === 'lampe'), autres = game.buildings.filter(b => !village(b)), grille = autres.filter(b => defOf(b).kind === 'grid'), inst = autres.filter(b => defOf(b).kind !== 'grid');
+      const maisons = game.buildings.filter(b => ['house', 'block'].indexOf(defOf(b).kind) >= 0).length;
+      const S = game.services = game.services || {};
+      game.arbresRue = Budget.etat().arbresPlantes || 0;
+      const fermes = new Set(['zone_protegee']); game.planted = (game.planted || []).filter(e => { const [u, v] = String(e).split('|')[0].split(',').map(Number); return inst.some(b => (fermes.has(b.type) || b.service === 'labo') && Math.hypot(b.u - u, b.v - v) < 9); });
+      game.buildings = grille; const L = Quartier.liste(); const quartiers = L.splice(0, L.length);
+      this.batir();
+      quartiers.forEach(q => {
+        const P = Quartier.plan('commune', q.maisons), fin = q.fini ? null : q.fin, plus = q.fini ? {} : { constructionEnd: fin, debutChantier: Jour.minuitApres(Date.now()), duree: JOUR_MS }, cases = [];
+        P.routes.forEach(([u, v, t]) => { game.buildings.push(Object.assign({ id: game.nextId++, type: t || 'road', u, v, quartier: q.nom }, plus)); cases.push(u + ',' + v); });
+        P.maisons.forEach(m => { game.buildings.push(Object.assign({ id: game.nextId++, type: m.t, u: m.u, v: m.v, r: m.r, quartier: q.nom }, plus)); cases.push(m.u + ',' + m.v); });
+        P.potagers.forEach(([u, v]) => { game.buildings.push(Object.assign({ id: game.nextId++, type: 'potager', u, v, quartier: q.nom }, plus)); cases.push(u + ',' + v); });
+        q.cases = cases; q.u = P.centre[0]; q.v = P.centre[1]; L.push(q); roadStamp++; Housing.invalidate();
+      });
+      // les installations : elles restent où elles sont si la place est libre, sinon on leur en trouve une autre
+      const occ = new Set(); game.buildings.forEach(b => { if(defOf(b).kind !== 'grid') cellsFp(b.u, b.v, fpB(b)).forEach(c => occ.add(c.u + ',' + c.v)); });
+      const refaire = [];
+      inst.forEach(b => { const C = cellsFp(b.u, b.v, fpB(b)); if(C.some(c => occ.has(c.u + ',' + c.v))) refaire.push(b); else { C.forEach(c => occ.add(c.u + ',' + c.v)); game.buildings.push(b); } });
+      const coupe = new Set(game.cleared); game.buildings.forEach(b => cellsFp(b.u, b.v, fpB(b)).forEach(c => { for(let p = -1; p <= 1; p++) for(let q = -1; q <= 1; q++) coupe.add((c.u + p) + ',' + (c.v + q)); })); game.cleared = [...coupe];
+      if(Array.isArray(game.terrains)){ const own = new Set(game.terrains); game.buildings.forEach(b => own.add(Terrain.lotDe(Math.round(b.u), Math.round(b.v)))); game.terrains = [...own]; Terrain._t = null; if(Array.isArray(game.champs)) game.champs = game.champs.filter(x => !own.has(String(x).split('|')[0])); Champs._m = null; }
+      World.build(game.seed, game.buildings, game.cleared, game.planted);
+      refaire.forEach(b => { const x = Object.assign({}, b), n = fpB(b); ['id', 'u', 'v', 'r', 'type'].forEach(q => delete x[q]); Services.poser(b.type, n, 3, 30, x) || Services.poserCalme(b.type, n, b.service || b.type, x); });
+      // les lampadaires qu'on avait achetés
+      delete S.cameras; const nl = lampes.filter(b => b.norme === 'lampes').length; if(nl) Lampes.aPoser().slice(0, nl).forEach(p => game.buildings.push({ id: game.nextId++, type: 'lampadaire', u: p.u, v: p.v, norme: 'lampes', constructionEnd: null }));
+      game.buildings.forEach(b => { if(defOf(b).kind === 'house' && !b.constructionEnd && Labo.fait('so1')) b.solar = Labo.hasard(b, 9) < 0.85; });
+      World.build(game.seed, game.buildings, game.cleared, game.planted); game.population = pop; Housing.invalidate(); Power.invalidate(); roadStamp++;
+    }catch(e){ if(window.__dbg) throw e; [game.buildings, game.cleared, game.planted, game.terrains, game.champs, game.centre, game.planV, game.population, game.services] = JSON.parse(copie); World.build(game.seed, game.buildings, game.cleared, game.planted); }
+  },
+  batirAncien(){
     if(!game || !world) return;
     const S = CONFIG.mapSize;
     const hv = Math.round(world.highway.pts[0].v), sg = (world.zone && world.zone.side) || 1;
